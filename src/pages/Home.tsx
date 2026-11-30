@@ -290,7 +290,7 @@ export default function Home() {
                 <div className="w-8 h-8 rounded-full bg-purple-400 border-2 border-gray-900 flex items-center justify-center text-xs font-semibold text-gray-900">+</div>
               </div>
               <p className="text-gray-300 text-sm">
-                <strong className="text-white">2,500+</strong> students learning with us
+                A growing community of <strong className="text-white">reverts</strong> learning with us
               </p>
             </div>
           </div>
@@ -654,8 +654,8 @@ export default function Home() {
         <div className="max-w-5xl mx-auto">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
             <div className="text-center">
-              <p className="text-3xl sm:text-4xl font-bold text-emerald-400">2,500+</p>
-              <p className="text-gray-400 text-sm mt-1">Active Students</p>
+              <p className="text-3xl sm:text-4xl font-bold text-emerald-400">Reverts</p>
+              <p className="text-gray-400 text-sm mt-1">Welcomed &amp; supported</p>
             </div>
             <div className="text-center">
               <p className="text-3xl sm:text-4xl font-bold text-emerald-400">50+</p>
