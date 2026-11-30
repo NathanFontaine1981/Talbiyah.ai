@@ -352,10 +352,10 @@ export default function SignUp() {
         // Send emails in background - don't block signup flow
         // Using Promise.allSettled to fire and forget
         Promise.allSettled([
-          // Welcome email to new user
+          // Welcome email to new user — teacher applicants get an application acknowledgement instead
           supabase.functions.invoke('send-notification-email', {
             body: {
-              type: 'welcome',
+              type: selectedRole === 'teacher' ? 'teacher_application_acknowledgement' : 'welcome',
               recipient_email: authForm.email,
               recipient_name: authForm.fullName.trim(),
               data: {}

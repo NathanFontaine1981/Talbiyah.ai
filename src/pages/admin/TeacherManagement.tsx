@@ -282,12 +282,31 @@ export default function TeacherManagement() {
   async function handleReject(teacherId: string) {
     setProcessingId(teacherId);
     try {
+      const teacher = [...pendingApplications, ...approvedTeachers].find(t => t.id === teacherId);
+
       const { error } = await supabase
         .from('teacher_profiles')
         .update({ status: 'rejected' })
         .eq('id', teacherId);
 
       if (error) throw error;
+
+      // Send a kind, templated decline email to the applicant
+      if (teacher?.email) {
+        try {
+          await supabase.functions.invoke('send-notification-email', {
+            body: {
+              type: 'teacher_application_declined',
+              recipient_email: teacher.email,
+              recipient_name: teacher.full_name,
+              data: {}
+            }
+          });
+        } catch (emailError) {
+          console.error('Failed to send decline email:', emailError);
+          // Don't fail the rejection if the email fails
+        }
+      }
 
       await fetchTeachers();
       toast.info('Teacher application rejected.');
