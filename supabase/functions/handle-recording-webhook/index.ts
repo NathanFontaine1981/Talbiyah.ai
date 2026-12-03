@@ -163,9 +163,27 @@ async function transcribeWithElevenLabs(recordingUrl: string, maxFileSizeMB: num
 }
 
 /**
- * Trigger the full course insights pipeline:
- * 1. Generate AI insights from transcript
- * 2. Notify enrolled students via email
+ * Run a promise in the background AFTER the HTTP response has been returned,
+ * using EdgeRuntime.waitUntil where available (keeps the worker alive) and
+ * falling back to plain fire-and-forget. Transcription + insight generation
+ * take several minutes; they must NOT block the webhook response. 100ms times
+ * out waiting for a slow 200 and retries the delivery, which is why immediate
+ * note generation was previously unreliable and leaned on the recovery sweep.
+ */
+function runInBackground(p: Promise<unknown>, label: string): void {
+  const guarded = Promise.resolve(p).catch((e) => console.error(`[bg:${label}]`, e));
+  // deno-lint-ignore no-explicit-any
+  const er = (globalThis as any).EdgeRuntime;
+  if (er && typeof er.waitUntil === "function") er.waitUntil(guarded);
+}
+
+/**
+ * Trigger the course insights pipeline: generate AI study notes from the
+ * transcript. Student notification is fired by generate-course-insights itself
+ * (fire-and-forget), so we do NOT notify again here — that would double-email.
+ * skip_if_exists makes this safe to call from both the webhook and the recovery
+ * fallback: whichever runs second returns the existing insight without
+ * regenerating or re-notifying.
  */
 async function triggerCourseInsightsPipeline(
   courseSessionId: string,
@@ -181,31 +199,16 @@ async function triggerCourseInsightsPipeline(
         "Authorization": `Bearer ${supabaseServiceKey}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ course_session_id: courseSessionId }),
+      body: JSON.stringify({ course_session_id: courseSessionId, skip_if_exists: true }),
     });
 
     if (insightResp.ok) {
       const insightData = await insightResp.json();
-      console.log("Course insights generated:", insightData.insight_id);
-
-      // Auto-notify enrolled students
-      if (insightData.insight_id) {
-        const notifyResp = await fetch(`${supabaseUrl}/functions/v1/notify-course-insights`, {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${supabaseServiceKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ course_insight_id: insightData.insight_id }),
-        });
-
-        if (notifyResp.ok) {
-          const notifyData = await notifyResp.json();
-          console.log("Student notifications sent:", notifyData.email_count);
-        } else {
-          console.error("Failed to notify students:", await notifyResp.text());
-        }
-      }
+      console.log(
+        insightData.already_generated
+          ? `Course insights already existed for ${courseSessionId} — skipped regeneration.`
+          : `Course insights generated: ${insightData.insight_id} (students notified by generator).`,
+      );
     } else {
       console.error("Failed to generate course insights:", await insightResp.text());
     }
@@ -533,8 +536,12 @@ Deno.serve(async (req: Request) => {
 
             console.log("Course session transcript saved, status -> transcript_added");
 
-            // Auto-generate insights and notify students
-            await triggerCourseInsightsPipeline(courseSession.id, supabaseUrl, supabaseServiceKey);
+            // Insight generation takes minutes — run it in the background so the
+            // webhook returns 200 immediately (see runInBackground).
+            runInBackground(
+              triggerCourseInsightsPipeline(courseSession.id, supabaseUrl, supabaseServiceKey),
+              `course-transcript:${courseSession.id}`,
+            );
           }
         } else if (recordingUrl) {
           // Recording event - save recording URL and mark ended
@@ -555,13 +562,16 @@ Deno.serve(async (req: Request) => {
 
           console.log("Course session recording saved, live_status -> ended, status -> recording");
 
-          // Auto-transcribe using Gemini (falls back to ElevenLabs) and generate insights
-          console.log("Auto-transcribing course session recording...");
-          try {
-            let courseAutoTranscript = await transcribeWithGemini(recordingUrl, null);
+          // Transcription (Gemini → ElevenLabs) + insight generation take several
+          // minutes. Run the whole chain in the BACKGROUND and let the webhook
+          // return 200 now, so 100ms doesn't time out and retry the delivery.
+          const bgRecordingUrl = recordingUrl;
+          runInBackground((async () => {
+            console.log("Auto-transcribing course session recording (background)...");
+            let courseAutoTranscript = await transcribeWithGemini(bgRecordingUrl, null);
             let courseTranscriptSource = 'gemini';
             if (!courseAutoTranscript) {
-              courseAutoTranscript = await transcribeWithElevenLabs(recordingUrl);
+              courseAutoTranscript = await transcribeWithElevenLabs(bgRecordingUrl);
               courseTranscriptSource = 'elevenlabs';
             }
 
@@ -578,14 +588,11 @@ Deno.serve(async (req: Request) => {
                 })
                 .eq("id", courseSession.id);
 
-              // Auto-generate insights and notify students
               await triggerCourseInsightsPipeline(courseSession.id, supabaseUrl, supabaseServiceKey);
             } else {
               console.log("Course auto-transcription failed or too short, skipping insight generation");
             }
-          } catch (transcribeErr) {
-            console.error("Error in course auto-transcription pipeline:", transcribeErr);
-          }
+          })(), `course-recording:${courseSession.id}`);
         }
 
         return new Response(

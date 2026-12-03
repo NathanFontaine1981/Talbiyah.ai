@@ -14,6 +14,11 @@ interface GenerateCourseInsightsRequest {
   mode?: "study_notes" | "teaching_plan";
   images?: { base64: string; media_type: string }[];
   image_urls?: string[];
+  // When true, return the existing insight instead of regenerating if one with
+  // content already exists for this session. Automatic callers (the recording
+  // webhook, the recovery/sweep fallback) set this so they can't both run the
+  // ~5-minute job or double-notify. Manual regeneration omits it (defaults false).
+  skip_if_exists?: boolean;
 }
 
 const COURSE_INSIGHT_PROMPT = `You are an expert Islamic studies note-taker and curriculum designer. Your role is to produce comprehensive, beautifully structured study notes from a course (intensive course) session transcript.
@@ -141,6 +146,16 @@ CONTEXT:
 YOUR TASK:
 Create a teaching guide that adds life, engagement, and real-world connection to the book content. The teachers will READ the book text themselves - you provide what to SAY and DO in addition to make it stick.
 
+NON-NEGOTIABLE — COMPLEMENT THE BOOK, NEVER REPRODUCE IT:
+- The book is open in front of the reader and the group. Do NOT re-type, summarise, paraphrase or re-teach the book's own wording in your cues. If a sentence just restates what the page already says, delete it.
+- Book cues exist ONLY to tell the reader WHERE to read from and WHERE to stop — a short location anchor, never the passage itself.
+- Every script/stop beat must ADD something the book does not already give: a question, a real-life scenario, an analogy, an interactive action, or a point that connects the text to the brothers' lives. If a beat could be cut and the page would still contain the same information, it is repetition — remove it.
+- Think of yourself as the layer AROUND the reading, not a transcript of it.
+
+READERS — share the reading out:
+- A book cue's "reader" (and a script cue's "lead") may be "Nathan", "Kareem", or "Designated reader" (a brother from the group nominated to read aloud that night).
+- Default straightforward book-reading passages to "Designated reader" so the reading is shared and the class is easy to deliver even if only one teacher is present. Reserve "Nathan" and "Kareem" for the script cues — scenarios, key points, personal stories — where their specific voice and experience matter.
+
 STRUCTURE OF THE TEACHING PLAN:
 
 ## OPENING HOOK (2-3 MINUTES)
@@ -185,7 +200,7 @@ OUTPUT: you will call the emit_teaching_plan tool with the full plan — do not
 write markdown, write directly into that tool's structured fields instead.
 
 CRITICAL — page discipline (this is the whole point of this teaching plan):
-- Every "book" cue MUST carry the real page number(s) visible in the page images provided, and the exact "from" quote (where reading starts) and "to" quote (the exact line reading stops at — this becomes the stop marker).
+- Every "book" cue MUST carry the real page number(s) visible in the page images provided, and the exact "from" quote (where reading starts) and "to" quote (the exact line reading stops at — this becomes the stop marker). Keep BOTH quotes to a few words only (roughly 3–8 words) — just enough for the reader to find the spot. They are location anchors, NOT the content; never copy out whole sentences or paragraphs of book text.
 - Use action "open" for the very first book cue of the session, "resume" when reading continues on the SAME page after a script cue, and "turn_page" when the page number changes.
 - A "stop" cue's line must be copied verbatim from the book text — the teacher glances at it mid-sentence and needs the exact wording, not a paraphrase.
 - Never invent a page number. If you cannot tell which page a passage is on from the images, use your best reading of the visible page number printed on that image.
@@ -303,7 +318,7 @@ const TEACHING_PLAN_TOOL = {
                   type: { type: "string", enum: ["book", "stop", "script"] },
                   action: { type: "string", enum: ["open", "resume", "turn_page"], description: "book cues only" },
                   page: { type: "string", description: "book/stop cues only — the real page number" },
-                  reader: { type: "string", description: "book cues only — who reads (Nathan/Kareem)" },
+                  reader: { type: "string", description: "book cues only — who reads: 'Nathan', 'Kareem', or 'Designated reader'. Prefer 'Designated reader' for plain book-reading passages." },
                   from_quote: { type: "string", description: "book cues only — exact opening words" },
                   to_quote: { type: "string", description: "book cues only — exact words reading stops at" },
                   number: { type: "integer", description: "stop cues only — sequential stop number" },
@@ -512,7 +527,7 @@ Deno.serve(async (req: Request) => {
   const startTime = Date.now();
 
   try {
-    const { course_session_id, mode = "study_notes", images, image_urls }: GenerateCourseInsightsRequest = await req.json();
+    const { course_session_id, mode = "study_notes", images, image_urls, skip_if_exists = false }: GenerateCourseInsightsRequest = await req.json();
 
     if (!course_session_id) {
       return new Response(
@@ -709,6 +724,31 @@ Deno.serve(async (req: Request) => {
         JSON.stringify({ error: "No transcript available for this session" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
+    }
+
+    // Idempotency guard for automatic callers (recording webhook + recovery/sweep
+    // fallback). If an insight with content already exists, don't run the ~5-minute
+    // generation again or risk a second notification — just hand back what's there.
+    // Manual regeneration omits skip_if_exists and still forces a fresh run.
+    if (skip_if_exists) {
+      const { data: priorInsight } = await supabase
+        .from("course_insights")
+        .select("id, insights_content")
+        .eq("course_session_id", course_session_id)
+        .limit(1);
+      if (priorInsight && priorInsight.length > 0 && priorInsight[0].insights_content) {
+        console.log(`Insight already exists for session ${course_session_id} — skipping regeneration (skip_if_exists).`);
+        return new Response(
+          JSON.stringify({
+            success: true,
+            mode: "study_notes",
+            insight_id: priorInsight[0].id,
+            course_session_id,
+            already_generated: true,
+          }),
+          { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
     }
 
     // Mark session as generating
