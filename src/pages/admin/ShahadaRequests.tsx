@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, Fragment } from 'react';
 import {
   Heart,
   Search,
@@ -7,13 +7,15 @@ import {
   ChevronUp,
   Check,
   X,
-  Calendar,
   Clock,
   Users,
   Phone,
   Mail,
+  Award,
+  Download,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
+import { downloadShahadaCertificate } from '../../utils/generateShahadaCertificate';
 
 interface ShahadaRequest {
   id: string;
@@ -25,6 +27,10 @@ interface ShahadaRequest {
   admin_notes: string | null;
   shahada_taken: boolean;
   shahada_date: string | null;
+  date_of_birth: string | null;
+  authenticator_name: string | null;
+  witness_1_name: string | null;
+  witness_2_name: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -47,6 +53,8 @@ export default function ShahadaRequests() {
   const [expandedNotes, setExpandedNotes] = useState<string | null>(null);
   const [editingNotes, setEditingNotes] = useState<{ id: string; value: string } | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
+  const [certRow, setCertRow] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<string | null>(null);
 
   useEffect(() => {
     loadRequests();
@@ -126,6 +134,25 @@ export default function ShahadaRequests() {
     updateField(id, 'admin_notes', editingNotes.value || null);
     setEditingNotes(null);
     setExpandedNotes(null);
+  }
+
+  async function handleDownloadCertificate(request: ShahadaRequest) {
+    setDownloading(request.id);
+    try {
+      await downloadShahadaCertificate({
+        fullName: request.full_name,
+        dateOfBirth: request.date_of_birth,
+        declarationDate: request.shahada_date,
+        authenticator: request.authenticator_name,
+        witness1: request.witness_1_name,
+        witness2: request.witness_2_name,
+      });
+    } catch (err) {
+      console.error('Error generating certificate:', err);
+      alert('Could not generate the certificate. Please try again.');
+    } finally {
+      setDownloading(null);
+    }
   }
 
   // Filtering
@@ -269,18 +296,20 @@ export default function ShahadaRequests() {
                 <th className="text-left px-4 py-3 font-medium text-gray-600 dark:text-gray-400">Shahada Date</th>
                 <th className="text-left px-4 py-3 font-medium text-gray-600 dark:text-gray-400">Submitted</th>
                 <th className="text-left px-4 py-3 font-medium text-gray-600 dark:text-gray-400">Notes</th>
+                <th className="text-left px-4 py-3 font-medium text-gray-600 dark:text-gray-400">Certificate</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100 dark:divide-gray-700/50">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-12 text-center text-gray-500 dark:text-gray-400">
+                  <td colSpan={8} className="px-4 py-12 text-center text-gray-500 dark:text-gray-400">
                     {requests.length === 0 ? 'No shahada requests yet.' : 'No requests match your filters.'}
                   </td>
                 </tr>
               ) : (
                 filtered.map(request => (
-                  <tr key={request.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
+                  <Fragment key={request.id}>
+                  <tr className="hover:bg-gray-50 dark:hover:bg-gray-700/30 transition-colors">
                     {/* Name */}
                     <td className="px-4 py-3">
                       <span className="font-medium text-gray-900 dark:text-white">{request.full_name}</span>
@@ -409,7 +438,90 @@ export default function ShahadaRequests() {
                         </button>
                       )}
                     </td>
+
+                    {/* Certificate */}
+                    <td className="px-4 py-3">
+                      <button
+                        onClick={() => setCertRow(certRow === request.id ? null : request.id)}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg bg-rose-50 dark:bg-rose-900/20 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/40 transition-colors"
+                      >
+                        <Award className="w-3.5 h-3.5" />
+                        Certificate
+                        {certRow === request.id ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                      </button>
+                    </td>
                   </tr>
+
+                  {certRow === request.id && (
+                    <tr className="bg-gray-50 dark:bg-gray-900/40">
+                      <td colSpan={8} className="px-4 py-4">
+                        <div className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4">
+                          <div className="flex items-center gap-2 mb-3">
+                            <Award className="w-4 h-4 text-rose-500" />
+                            <span className="text-sm font-semibold text-gray-900 dark:text-white">Certificate of Embracing Islam</span>
+                          </div>
+                          <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">
+                            Full name and declaration date (shahada date) fill automatically. Authenticator and witness names below are optional; signature lines are left blank to be signed in person.
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+                            <label className="block">
+                              <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">Date of Birth</span>
+                              <input
+                                type="date"
+                                defaultValue={request.date_of_birth ? new Date(request.date_of_birth).toISOString().split('T')[0] : ''}
+                                onBlur={e => updateField(request.id, 'date_of_birth', e.target.value || null)}
+                                className="w-full px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                              />
+                            </label>
+                            <label className="block">
+                              <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">Authenticator</span>
+                              <input
+                                type="text"
+                                defaultValue={request.authenticator_name || ''}
+                                onBlur={e => updateField(request.id, 'authenticator_name', e.target.value.trim() || null)}
+                                placeholder="e.g. Imam name"
+                                className="w-full px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                              />
+                            </label>
+                            <label className="block">
+                              <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">Witness 1</span>
+                              <input
+                                type="text"
+                                defaultValue={request.witness_1_name || ''}
+                                onBlur={e => updateField(request.id, 'witness_1_name', e.target.value.trim() || null)}
+                                className="w-full px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                              />
+                            </label>
+                            <label className="block">
+                              <span className="block text-xs text-gray-500 dark:text-gray-400 mb-1">Witness 2</span>
+                              <input
+                                type="text"
+                                defaultValue={request.witness_2_name || ''}
+                                onBlur={e => updateField(request.id, 'witness_2_name', e.target.value.trim() || null)}
+                                className="w-full px-2 py-1.5 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-xs focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                              />
+                            </label>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-3">
+                            <button
+                              onClick={() => handleDownloadCertificate(request)}
+                              disabled={downloading === request.id}
+                              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 disabled:opacity-60 transition-colors"
+                            >
+                              {downloading === request.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                              Download Certificate (PDF)
+                            </button>
+                            {!request.shahada_date && (
+                              <span className="text-xs text-amber-600 dark:text-amber-400">
+                                No shahada date set — the declaration date will be blank. Mark shahada as taken first.
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 ))
               )}
             </tbody>
