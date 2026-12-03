@@ -23,7 +23,7 @@ Deno.serve(async (req: Request) => {
     const supabaseServiceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    const { course_insight_id }: NotifyRequest = await req.json();
+    const { course_insight_id, force = false }: NotifyRequest & { force?: boolean } = await req.json();
 
     if (!course_insight_id) {
       return new Response(
@@ -36,7 +36,7 @@ Deno.serve(async (req: Request) => {
     const { data: insight, error: insightError } = await supabase
       .from("course_insights")
       .select(`
-        id, title, summary, group_session_id,
+        id, title, summary, group_session_id, notifications_sent,
         course_sessions!inner (session_number, title, session_date),
         group_sessions!inner (
           name, slug, is_public,
@@ -51,6 +51,17 @@ Deno.serve(async (req: Request) => {
       return new Response(
         JSON.stringify({ error: "Insight not found" }),
         { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // Idempotency: if this insight has already notified students, don't email
+    // again. Protects against the generator and the recording webhook / recovery
+    // fallback both firing a notify for the same session. Manual re-send passes force.
+    if ((insight as any).notifications_sent === true && !force) {
+      console.log(`Insight ${course_insight_id} already notified students — skipping (pass force to override).`);
+      return new Response(
+        JSON.stringify({ success: true, already_sent: true, email_count: 0 }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
@@ -140,18 +151,18 @@ Deno.serve(async (req: Request) => {
 
         <div style="background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%); border-radius: 12px; padding: 24px; margin-bottom: 24px;">
           <h2 style="color: #1e40af; margin: 0 0 10px 0; font-size: 22px;">Session ${sessionNumber}: ${sessionTitle}</h2>
-          <p style="color: #1d4ed8; margin: 5px 0;"><strong>Teacher:</strong> ${teacherName}</p>
-          ${sessionDate ? `<p style="color: #1d4ed8; margin: 5px 0;"><strong>Date:</strong> ${sessionDate}</p>` : ""}
+          <p style="color: #1e3a8a; margin: 5px 0;"><strong>Teacher:</strong> ${teacherName}</p>
+          ${sessionDate ? `<p style="color: #1e3a8a; margin: 5px 0;"><strong>Date:</strong> ${sessionDate}</p>` : ""}
         </div>
 
         <div style="background: #f0fdf4; border: 1px solid #86efac; border-radius: 12px; padding: 20px; margin-bottom: 24px;">
           <h3 style="color: #166534; margin: 0 0 10px 0;">Session Summary</h3>
-          <p style="color: #15803d; margin: 0; line-height: 1.6;">${summaryPreview}</p>
+          <p style="color: #14532d; margin: 0; line-height: 1.6;">${summaryPreview}</p>
         </div>
 
         <div style="background: #fffbeb; border: 1px solid #fcd34d; border-radius: 12px; padding: 20px; margin-bottom: 24px;">
           <h3 style="color: #92400e; margin: 0 0 10px 0;">What's Inside</h3>
-          <ul style="color: #b45309; margin: 8px 0; padding-left: 20px; line-height: 1.8;">
+          <ul style="color: #78350f; margin: 8px 0; padding-left: 20px; line-height: 1.8;">
             <li>Key themes and teacher's explanations</li>
             <li>Qur'anic verses with Arabic and translation</li>
             <li>Vocabulary, hadith references, and stories</li>
@@ -167,19 +178,19 @@ Deno.serve(async (req: Request) => {
         </div>
 
         <div style="border-top: 1px solid #e5e7eb; padding-top: 20px; margin-top: 30px;">
-          <p style="color: #9ca3af; font-size: 12px; text-align: center; margin: 0;">
+          <p style="color: #6b7280; font-size: 12px; text-align: center; margin: 0;">
             These AI-generated study notes capture the key teachings from each session to help you revise and reflect.
           </p>
         </div>
 
         <div style="text-align: center; margin-top: 20px;">
-          <p style="color: #9ca3af; font-size: 11px;">
+          <p style="color: #6b7280; font-size: 11px;">
             Talbiyah - Your Path to Islamic Knowledge<br>
-            <a href="https://talbiyah.ai" style="color: #059669;">talbiyah.ai</a>
+            <a href="https://talbiyah.ai" style="color: #047857;">talbiyah.ai</a>
           </p>
-          <p style="color: #d1d5db; font-size: 10px; margin-top: 10px;">
+          <p style="color: #9ca3af; font-size: 10px; margin-top: 10px;">
             You're receiving this because you're enrolled in ${courseName}.<br>
-            <a href="https://talbiyah.ai/settings" style="color: #9ca3af;">Manage email preferences</a>
+            <a href="https://talbiyah.ai/settings" style="color: #6b7280;">Manage email preferences</a>
           </p>
         </div>
       </div>

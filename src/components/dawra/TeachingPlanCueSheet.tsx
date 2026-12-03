@@ -113,6 +113,40 @@ function CueBlock({ cue }: { cue: Cue }) {
   );
 }
 
+// ── Fixed liturgical framing (teacher cue sheet only) ──────────────────────
+// Hard-coded so the Arabic is always correct with full harakat and never
+// AI-generated. Every class OPENS with the basmalah + ṣalāh and the
+// khuṭbat al-ḥājah, and CLOSES with the kaffārat al-majlis.
+interface Liturgy { arabic: string; translit: string; translation: string }
+
+const OPENING_BASMALAH: Liturgy = {
+  arabic: 'بِسْمِ اللَّهِ، وَالصَّلَاةُ وَالسَّلَامُ عَلَىٰ رَسُولِ اللَّهِ',
+  translit: 'Bismillāh, waṣ-ṣalātu was-salāmu ʿalā rasūli-llāh',
+  translation: 'In the name of Allah; may peace and blessings be upon the Messenger of Allah.',
+};
+
+const KHUTBAT_AL_HAJAH: Liturgy = {
+  arabic: 'إِنَّ الْحَمْدَ لِلَّهِ، نَحْمَدُهُ وَنَسْتَعِينُهُ وَنَسْتَغْفِرُهُ، وَنَعُوذُ بِاللَّهِ مِنْ شُرُورِ أَنْفُسِنَا وَمِنْ سَيِّئَاتِ أَعْمَالِنَا. مَنْ يَهْدِهِ اللَّهُ فَلَا مُضِلَّ لَهُ، وَمَنْ يُضْلِلْ فَلَا هَادِيَ لَهُ. وَأَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، وَأَشْهَدُ أَنَّ مُحَمَّدًا عَبْدُهُ وَرَسُولُهُ',
+  translit: 'Inna l-ḥamda lillāh, naḥmaduhu wa nastaʿīnuhu wa nastaghfiruh, wa naʿūdhu billāhi min shurūri anfusinā wa min sayyiʾāti aʿmālinā. Man yahdihi-llāhu fa-lā muḍilla lah, wa man yuḍlil fa-lā hādiya lah. Wa ashhadu an lā ilāha illā-llāhu waḥdahu lā sharīka lah, wa ashhadu anna Muḥammadan ʿabduhu wa rasūluh.',
+  translation: 'Indeed, all praise is due to Allah. We praise Him, seek His help and seek His forgiveness, and we seek refuge in Allah from the evil within ourselves and from our wrongful deeds. Whoever Allah guides, none can misguide; and whoever He leaves astray, none can guide. I bear witness that there is no god but Allah alone, with no partner, and I bear witness that Muhammad is His servant and Messenger.',
+};
+
+const CLOSING_DUA: Liturgy = {
+  arabic: 'سُبْحَانَكَ اللَّهُمَّ وَبِحَمْدِكَ، أَشْهَدُ أَنْ لَا إِلَٰهَ إِلَّا أَنْتَ، أَسْتَغْفِرُكَ وَأَتُوبُ إِلَيْكَ',
+  translit: 'Subḥānaka-llāhumma wa bi-ḥamdik, ashhadu an lā ilāha illā ant, astaghfiruka wa atūbu ilayk',
+  translation: 'Glory be to You, O Allah, and all praise is Yours. I bear witness that there is no god but You. I seek Your forgiveness and I turn to You in repentance.',
+};
+
+function DuaLines({ dua }: { dua: Liturgy }) {
+  return (
+    <div className="cs-dua-block">
+      <p className="cs-dua-ar" dir="rtl" lang="ar">{dua.arabic}</p>
+      <p className="cs-dua-tr">{dua.translit}</p>
+      <p className="cs-dua-en">{dua.translation}</p>
+    </div>
+  );
+}
+
 export default function TeachingPlanCueSheet({ plan }: { plan: TeachingPlanData }) {
   return (
     <div className="cue-sheet">
@@ -121,6 +155,15 @@ export default function TeachingPlanCueSheet({ plan }: { plan: TeachingPlanData 
       <div className="cs-masthead">
         <h3>{plan.session_title}</h3>
         <div className="cs-sub">{plan.book_reference}{plan.page_range ? ` · pp. ${plan.page_range}` : ''}</div>
+      </div>
+
+      <div className="cs-opening">
+        <div className="cs-hook-tag">Begin the class with this</div>
+        <DuaLines dua={OPENING_BASMALAH} />
+        <DuaLines dua={KHUTBAT_AL_HAJAH} />
+        <p className="cs-khutbah-note">
+          <strong>What this opening means:</strong> This is the <em>khuṭbat al-ḥājah</em> — "the sermon of need" — the opening the Prophet ﷺ taught his companions to begin lessons and gatherings with. It praises Allah, seeks His help and forgiveness, affirms that all guidance comes from Him alone, and bears witness that none deserves worship but Him and that Muhammad ﷺ is His Messenger. We open every class with it to seek Allah's blessing on what we learn together. Recite it in Arabic, then read the English so the brothers understand what we are saying.
+        </p>
       </div>
 
       <div className="cs-legend">
@@ -196,9 +239,16 @@ export default function TeachingPlanCueSheet({ plan }: { plan: TeachingPlanData 
           {plan.teacher_notes.sensitivities?.length > 0 && (
             <p><strong>Sensitivities:</strong> {plan.teacher_notes.sensitivities.join(' · ')}</p>
           )}
-          {plan.closing_dua && <p className="cs-dua">{plan.closing_dua}</p>}
         </footer>
       )}
+
+      <div className="cs-closing">
+        <div className="cs-hook-tag">Close the class with this</div>
+        <DuaLines dua={CLOSING_DUA} />
+        <p className="cs-khutbah-note cs-closing-note">
+          This is the <em>kaffārat al-majlis</em> — the expiation of the gathering — recited to seal the class and make up for any slips during it.
+        </p>
+      </div>
     </div>
   );
 }
@@ -292,4 +342,12 @@ export const CUE_SHEET_CSS = `
 .cue-sheet .cs-isha { text-align: center; font-size: 12.5px; color: var(--cs-ink-faint); margin: 16px 0; }
 .cue-sheet .cs-footer { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--cs-line); color: var(--cs-ink-faint); font-size: 12.5px; line-height: 1.7; }
 .cue-sheet .cs-dua { color: var(--cs-script); font-style: italic; }
+.cue-sheet .cs-opening { background: var(--cs-paper-raised); border: 1px solid var(--cs-line); border-left: 4px solid var(--cs-accent); border-radius: 10px; padding: 16px 18px; margin-bottom: 20px; }
+.cue-sheet .cs-closing { background: var(--cs-paper-raised); border: 1px solid var(--cs-line); border-left: 4px solid var(--cs-accent); border-radius: 10px; padding: 16px 18px; margin-top: 28px; }
+.cue-sheet .cs-dua-block { margin: 12px 0; }
+.cue-sheet .cs-dua-ar { font-family: 'Noto Naskh Arabic', 'Scheherazade New', 'Amiri', 'Traditional Arabic', serif; font-size: 21px; line-height: 2.1; margin: 0 0 8px; text-align: right; color: var(--cs-ink); }
+.cue-sheet .cs-dua-tr { font-size: 13px; font-style: italic; color: var(--cs-ink-soft); margin: 0 0 4px; line-height: 1.6; }
+.cue-sheet .cs-dua-en { font-size: 13.5px; color: var(--cs-ink); margin: 0; line-height: 1.6; }
+.cue-sheet .cs-khutbah-note { font-size: 13px; line-height: 1.65; color: var(--cs-ink-soft); margin: 12px 0 0; }
+.cue-sheet .cs-closing-note { font-size: 12.5px; }
 `;
