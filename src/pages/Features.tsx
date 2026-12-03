@@ -265,7 +265,7 @@ export default function Features() {
                 ))}
               </div>
               <p className="text-gray-600 dark:text-gray-400 text-sm">
-                Trusted by <strong className="text-gray-900 dark:text-white">2,500+</strong> learners worldwide
+                Trusted by a growing community of <strong className="text-gray-900 dark:text-white">reverts</strong> worldwide
               </p>
             </div>
           </div>

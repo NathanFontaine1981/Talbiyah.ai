@@ -288,7 +288,7 @@ export default function HomeLandingV2() {
                 <div className="w-8 h-8 rounded-full bg-purple-400 border-2 border-gray-900 flex items-center justify-center text-xs font-semibold text-gray-900">+</div>
               </div>
               <p className="text-gray-300 text-sm">
-                <strong className="text-white">2,500+</strong> students learning with us
+                A growing community of <strong className="text-white">reverts</strong> learning with us
               </p>
             </div>
           </div>
