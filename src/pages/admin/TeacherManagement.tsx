@@ -214,10 +214,19 @@ export default function TeacherManagement() {
   }
 
   async function handleApprove(teacherId: string) {
+    // Find the teacher to get their email and name
+    const teacher = [...pendingApplications, ...approvedTeachers].find(t => t.id === teacherId);
+
+    // Hard gate (ruling 2026-12-03): a teacher cannot be approved until they
+    // have signed the teacher agreement. The button is already disabled when
+    // unsigned; this is the belt-and-braces guard behind it.
+    if (!teacher?.agreement_accepted_at) {
+      toast.error('Cannot approve: the teacher must sign the teacher agreement first.');
+      return;
+    }
+
     setProcessingId(teacherId);
     try {
-      // Find the teacher to get their email and name
-      const teacher = [...pendingApplications, ...approvedTeachers].find(t => t.id === teacherId);
 
       const { error: updateError } = await supabase
         .from('teacher_profiles')
@@ -664,15 +673,16 @@ export default function TeacherManagement() {
                         e.stopPropagation();
                         handleApprove(teacher.id);
                       }}
-                      disabled={processingId === teacher.id}
-                      className="px-4 py-2 bg-green-500/20 hover:bg-green-500/30 border border-green-500/30 text-green-400 rounded-lg font-medium transition flex items-center space-x-2 disabled:opacity-50"
+                      disabled={processingId === teacher.id || !teacher.agreement_accepted_at}
+                      title={!teacher.agreement_accepted_at ? 'The teacher must sign the teacher agreement before they can be approved.' : undefined}
+                      className="px-4 py-2 bg-green-500/20 hover:bg-green-500/30 border border-green-500/30 text-green-400 rounded-lg font-medium transition flex items-center space-x-2 disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {processingId === teacher.id ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
                       ) : (
                         <>
                           <Check className="w-4 h-4" />
-                          <span>Approve</span>
+                          <span>{teacher.agreement_accepted_at ? 'Approve' : 'Approve (agreement unsigned)'}</span>
                         </>
                       )}
                     </button>

@@ -237,7 +237,10 @@ export default function Teachers() {
             avatar_url
           )
         `)
-        .eq('status', 'approved');
+        .eq('status', 'approved')
+        // Hide teachers not accepting bookings (incl. approved-but-unsigned,
+        // whose flag is forced false by the DB gate). null = accepting.
+        .not('is_accepting_bookings', 'is', false);
 
       // Get teachers who have availability set: recurring (is_available = true)
       // OR upcoming one-off availability on a specific date. Without the one-off
