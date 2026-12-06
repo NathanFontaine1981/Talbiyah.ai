@@ -159,6 +159,25 @@ export default function TeacherReview() {
           });
       }
 
+      // Notify the teacher. A genuine approval (not an interview hold) sends the
+      // approval email; this mirrors the TeacherManagement screen so either
+      // approval path tells the applicant the same thing.
+      if (!needsInterview && teacher?.profiles?.email) {
+        try {
+          await supabase.functions.invoke('send-notification-email', {
+            body: {
+              type: 'teacher_approved',
+              recipient_email: teacher.profiles.email,
+              recipient_name: teacher.profiles.full_name,
+              data: {}
+            }
+          });
+        } catch (emailError) {
+          console.error('Failed to send approval email:', emailError);
+          // Don't fail the approval if the email fails
+        }
+      }
+
       setSuccessMessage(
         needsInterview
           ? `Interview scheduled for ${teacher?.profiles.full_name}`
@@ -191,6 +210,25 @@ export default function TeacherReview() {
       if (updateError) throw updateError;
 
       const teacher = pendingTeachers.find(t => t.id === teacherId);
+
+      // Send the same kind, templated decline email as the TeacherManagement
+      // screen, passing along the admin's reason when one was given.
+      if (teacher?.profiles?.email) {
+        try {
+          await supabase.functions.invoke('send-notification-email', {
+            body: {
+              type: 'teacher_application_declined',
+              recipient_email: teacher.profiles.email,
+              recipient_name: teacher.profiles.full_name,
+              data: reason ? { reason } : {}
+            }
+          });
+        } catch (emailError) {
+          console.error('Failed to send decline email:', emailError);
+          // Don't fail the rejection if the email fails
+        }
+      }
+
       setSuccessMessage(`Application from ${teacher?.profiles.full_name} has been rejected.`);
 
       await loadPendingTeachers();
