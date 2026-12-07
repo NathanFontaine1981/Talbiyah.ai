@@ -13,6 +13,7 @@ import {
   Mail,
   Award,
   Download,
+  UserPlus,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import { downloadShahadaCertificate } from '../../utils/generateShahadaCertificate';
@@ -56,9 +57,76 @@ export default function ShahadaRequests() {
   const [certRow, setCertRow] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
 
+  // "Add new Muslim" — admins manually register a revert who took their shahada
+  // offline (and may need a certificate). Defaults assume they have embraced
+  // Islam already; the admin can untick if it is only a follow-up contact.
+  const emptyForm = {
+    full_name: '',
+    phone_country_code: '',
+    phone_number: '',
+    email: '',
+    date_of_birth: '',
+    status: 'completed',
+    shahada_taken: true,
+    shahada_date: new Date().toISOString().split('T')[0],
+    admin_notes: '',
+  };
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
+  const [form, setForm] = useState({ ...emptyForm });
+
   useEffect(() => {
     loadRequests();
   }, []);
+
+  function setFormField<K extends keyof typeof emptyForm>(key: K, value: (typeof emptyForm)[K]) {
+    setForm(prev => ({ ...prev, [key]: value }));
+  }
+
+  async function handleAddMuslim() {
+    if (!form.full_name.trim()) {
+      setAddError('Full name is required.');
+      return;
+    }
+    setAdding(true);
+    setAddError(null);
+    try {
+      const payload = {
+        full_name: form.full_name.trim(),
+        // phone_number is NOT NULL in the DB; store '' when the admin has none.
+        phone_number: form.phone_number.trim(),
+        phone_country_code: form.phone_country_code.trim() || null,
+        email: form.email.trim() || null,
+        status: form.status,
+        admin_notes: form.admin_notes.trim() || null,
+        shahada_taken: form.shahada_taken,
+        shahada_date: form.shahada_taken
+          ? (form.shahada_date ? new Date(form.shahada_date).toISOString() : new Date().toISOString())
+          : null,
+        date_of_birth: form.date_of_birth || null,
+      };
+
+      const { data, error } = await supabase
+        .from('shahada_requests')
+        .insert(payload)
+        .select('*')
+        .single();
+
+      if (error) throw error;
+
+      if (data) {
+        setRequests(prev => [data as ShahadaRequest, ...prev]);
+      }
+      setForm({ ...emptyForm });
+      setShowAddForm(false);
+    } catch (err: any) {
+      console.error('Error adding new Muslim:', err);
+      setAddError(err?.message || 'Could not add this person. Please try again.');
+    } finally {
+      setAdding(false);
+    }
+  }
 
   async function loadRequests() {
     try {
@@ -190,14 +258,27 @@ export default function ShahadaRequests() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-3">
-          <Heart className="w-7 h-7 text-rose-500" />
-          Shahada Requests
-        </h1>
-        <p className="text-gray-500 dark:text-gray-400 mt-1">
-          Manage and track shahada request submissions
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-3">
+            <Heart className="w-7 h-7 text-rose-500" />
+            Shahada Requests
+          </h1>
+          <p className="text-gray-500 dark:text-gray-400 mt-1">
+            Manage and track shahada request submissions
+          </p>
+        </div>
+        <button
+          onClick={() => {
+            setForm({ ...emptyForm });
+            setAddError(null);
+            setShowAddForm(true);
+          }}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-600 transition-colors shrink-0"
+        >
+          <UserPlus className="w-4 h-4" />
+          Add new Muslim
+        </button>
       </div>
 
       {/* Count badges */}
@@ -528,6 +609,161 @@ export default function ShahadaRequests() {
           </table>
         </div>
       </div>
+
+      {/* Add new Muslim modal */}
+      {showAddForm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={() => !adding && setShowAddForm(false)}
+        >
+          <div
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-xl"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-700">
+              <h2 className="text-lg font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+                <UserPlus className="w-5 h-5 text-emerald-500" />
+                Add new Muslim
+              </h2>
+              <button
+                onClick={() => setShowAddForm(false)}
+                disabled={adding}
+                className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors disabled:opacity-50"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="px-6 py-5 space-y-4">
+              <label className="block">
+                <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  Full name <span className="text-rose-500">*</span>
+                </span>
+                <input
+                  type="text"
+                  value={form.full_name}
+                  onChange={e => setFormField('full_name', e.target.value)}
+                  autoFocus
+                  className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                />
+              </label>
+
+              <div className="grid grid-cols-3 gap-3">
+                <label className="block">
+                  <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Country code</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={form.phone_country_code}
+                    onChange={e => setFormField('phone_country_code', e.target.value.replace(/[^0-9]/g, ''))}
+                    placeholder="44"
+                    className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                  />
+                </label>
+                <label className="block col-span-2">
+                  <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Phone number</span>
+                  <input
+                    type="tel"
+                    value={form.phone_number}
+                    onChange={e => setFormField('phone_number', e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                  />
+                </label>
+              </div>
+
+              <label className="block">
+                <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Email</span>
+                <input
+                  type="email"
+                  value={form.email}
+                  onChange={e => setFormField('email', e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                />
+              </label>
+
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Date of birth</span>
+                  <input
+                    type="date"
+                    value={form.date_of_birth}
+                    onChange={e => setFormField('date_of_birth', e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                  />
+                </label>
+                <label className="block">
+                  <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Status</span>
+                  <select
+                    value={form.status}
+                    onChange={e => setFormField('status', e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                  >
+                    {STATUS_OPTIONS.map(s => (
+                      <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+
+              <div className="rounded-lg border border-gray-200 dark:border-gray-700 p-3 space-y-3">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.shahada_taken}
+                    onChange={e => setFormField('shahada_taken', e.target.checked)}
+                    className="w-4 h-4 rounded text-emerald-500 focus:ring-emerald-500"
+                  />
+                  <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Shahada already taken</span>
+                </label>
+                {form.shahada_taken && (
+                  <label className="block">
+                    <span className="block text-sm text-gray-500 dark:text-gray-400 mb-1">Shahada date</span>
+                    <input
+                      type="date"
+                      value={form.shahada_date}
+                      onChange={e => setFormField('shahada_date', e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
+                    />
+                  </label>
+                )}
+              </div>
+
+              <label className="block">
+                <span className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Admin notes</span>
+                <textarea
+                  rows={2}
+                  value={form.admin_notes}
+                  onChange={e => setFormField('admin_notes', e.target.value)}
+                  placeholder="How they came to us, follow-up needed, etc."
+                  className="w-full px-3 py-2 rounded-lg border border-gray-200 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm focus:ring-2 focus:ring-emerald-500 focus:border-transparent resize-none"
+                />
+              </label>
+
+              {addError && (
+                <p className="text-sm text-rose-600 dark:text-rose-400">{addError}</p>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-3 px-6 py-4 border-t border-gray-200 dark:border-gray-700">
+              <button
+                onClick={() => setShowAddForm(false)}
+                disabled={adding}
+                className="px-4 py-2 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm font-medium hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleAddMuslim}
+                disabled={adding || !form.full_name.trim()}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-500 text-white text-sm font-medium hover:bg-emerald-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {adding ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />}
+                Add to register
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
