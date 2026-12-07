@@ -26,6 +26,7 @@ interface PendingTeacher {
   degree_type: string;
   certificates: any[];
   interview_required: boolean;
+  agreement_accepted_at: string | null;
   profiles: {
     full_name: string;
     email: string;
@@ -103,6 +104,18 @@ export default function TeacherReview() {
       setProcessingId(teacherId);
       setError('');
 
+      // Hard gate (ruling 2026-12-03): cannot approve a teacher until they have
+      // signed the teacher agreement. Scheduling an interview (which keeps them
+      // pending) is still allowed.
+      if (!needsInterview) {
+        const target = pendingTeachers.find(t => t.id === teacherId);
+        if (!target?.agreement_accepted_at) {
+          setProcessingId(null);
+          setError('Cannot approve: the teacher must sign the teacher agreement first.');
+          return;
+        }
+      }
+
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Not authenticated');
 
@@ -146,6 +159,25 @@ export default function TeacherReview() {
           });
       }
 
+      // Notify the teacher. A genuine approval (not an interview hold) sends the
+      // approval email; this mirrors the TeacherManagement screen so either
+      // approval path tells the applicant the same thing.
+      if (!needsInterview && teacher?.profiles?.email) {
+        try {
+          await supabase.functions.invoke('send-notification-email', {
+            body: {
+              type: 'teacher_approved',
+              recipient_email: teacher.profiles.email,
+              recipient_name: teacher.profiles.full_name,
+              data: {}
+            }
+          });
+        } catch (emailError) {
+          console.error('Failed to send approval email:', emailError);
+          // Don't fail the approval if the email fails
+        }
+      }
+
       setSuccessMessage(
         needsInterview
           ? `Interview scheduled for ${teacher?.profiles.full_name}`
@@ -178,6 +210,25 @@ export default function TeacherReview() {
       if (updateError) throw updateError;
 
       const teacher = pendingTeachers.find(t => t.id === teacherId);
+
+      // Send the same kind, templated decline email as the TeacherManagement
+      // screen, passing along the admin's reason when one was given.
+      if (teacher?.profiles?.email) {
+        try {
+          await supabase.functions.invoke('send-notification-email', {
+            body: {
+              type: 'teacher_application_declined',
+              recipient_email: teacher.profiles.email,
+              recipient_name: teacher.profiles.full_name,
+              data: reason ? { reason } : {}
+            }
+          });
+        } catch (emailError) {
+          console.error('Failed to send decline email:', emailError);
+          // Don't fail the rejection if the email fails
+        }
+      }
+
       setSuccessMessage(`Application from ${teacher?.profiles.full_name} has been rejected.`);
 
       await loadPendingTeachers();
@@ -472,10 +523,17 @@ function TeacherApplicationCard({
           </div>
 
           {/* Action Buttons */}
+          {!needsInterview && !teacher.agreement_accepted_at && (
+            <p className="mb-2 text-sm text-amber-600 dark:text-amber-400">
+              This teacher has not signed the teacher agreement yet, so they cannot be approved.
+              Choose "Needs interview" to keep them pending, or wait until the agreement is signed.
+            </p>
+          )}
           <div className="flex gap-3">
             <button
               onClick={() => approveTeacher(teacher.id, selectedTier, lockTier, adminNotes, needsInterview)}
-              disabled={processing}
+              disabled={processing || (!needsInterview && !teacher.agreement_accepted_at)}
+              title={!needsInterview && !teacher.agreement_accepted_at ? 'The teacher must sign the teacher agreement before they can be approved.' : undefined}
               className="px-6 py-3 bg-green-600 hover:bg-green-700 text-white rounded-lg font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed flex items-center space-x-2"
             >
               {needsInterview ? (

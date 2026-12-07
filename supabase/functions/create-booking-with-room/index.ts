@@ -152,6 +152,26 @@ serve(async (req) => {
     }
 
     for (const item of cart_items) {
+      // Hard booking gate: never create a lesson for a teacher who is not
+      // approved or not accepting bookings. An approved-but-unsigned teacher has
+      // is_accepting_bookings forced to false by the DB trigger
+      // (enforce_teacher_booking_gate), so this rejects them too. This is the
+      // server-side chokepoint — no direct link or stale client can bypass it.
+      const { data: teacherGate, error: teacherGateError } = await supabaseClient
+        .from('teacher_profiles')
+        .select('status, is_accepting_bookings')
+        .eq('id', item.teacher_id)
+        .maybeSingle()
+
+      if (teacherGateError) {
+        throw new Error(`Could not verify teacher availability: ${teacherGateError.message}`)
+      }
+      // is_accepting_bookings is nullable; null means "accepting" (see the
+      // `?? true` default used elsewhere), so only an explicit false blocks.
+      if (!teacherGate || teacherGate.status !== 'approved' || teacherGate.is_accepting_bookings === false) {
+        throw new Error('This teacher is not currently accepting bookings.')
+      }
+
       // Create 100ms room
       let roomId = `room_${Date.now()}_${Math.random().toString(36).substring(7)}`
       let teacherRoomCode = null
