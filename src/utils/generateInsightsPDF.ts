@@ -10,6 +10,68 @@ declare module 'jspdf' {
   }
 }
 
+// Arabic font loading - using Amiri Quran for proper Uthmani script
+let arabicFontLoaded = false;
+let arabicFontBase64: string | null = null;
+
+// Check if text contains Arabic characters
+function containsArabic(text: string): boolean {
+  return /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(text);
+}
+
+async function loadArabicFont(): Promise<string | null> {
+  if (arabicFontBase64) return arabicFontBase64;
+
+  try {
+    // Amiri Quran for proper Uthmani script with tashkeel
+    // Fallback to Amiri regular and Noto Naskh
+    const fontUrls = [
+      'https://fonts.gstatic.com/s/amiriquran/v7/_Xm4-HfI5MFmLCUOWR0HcLKqYxI.ttf',
+      'https://fonts.gstatic.com/s/amiri/v27/J7aRnpd8CGxBHqUpvrIw74NL.ttf',
+      'https://fonts.gstatic.com/s/notonaskharabic/v33/RrQ5bpV-9Dd1b1OAGA6M9PkyDuVBePeKNaxcsss0Y7bwvc5krK0z9_Mnuw.ttf'
+    ];
+
+    for (const url of fontUrls) {
+      try {
+        const response = await fetch(url);
+        if (response.ok) {
+          const arrayBuffer = await response.arrayBuffer();
+          const uint8Array = new Uint8Array(arrayBuffer);
+          let binary = '';
+          for (let i = 0; i < uint8Array.length; i++) {
+            binary += String.fromCharCode(uint8Array[i]);
+          }
+          arabicFontBase64 = btoa(binary);
+          return arabicFontBase64;
+        }
+      } catch (e) {
+        // Font URL failed, try next one
+      }
+    }
+    throw new Error('All font URLs failed');
+  } catch (error) {
+    console.error('Failed to load Arabic font:', error);
+    return null;
+  }
+}
+
+async function setupArabicFont(doc: jsPDF): Promise<boolean> {
+  if (arabicFontLoaded && arabicFontBase64) {
+    doc.addFileToVFS('AmiriQuran-Regular.ttf', arabicFontBase64);
+    doc.addFont('AmiriQuran-Regular.ttf', 'AmiriQuran', 'normal');
+    return true;
+  }
+
+  const fontData = await loadArabicFont();
+  if (fontData) {
+    doc.addFileToVFS('AmiriQuran-Regular.ttf', fontData);
+    doc.addFont('AmiriQuran-Regular.ttf', 'AmiriQuran', 'normal');
+    arabicFontLoaded = true;
+    return true;
+  }
+  return false;
+}
+
 export type TemplateType = 'quran' | 'arabic' | 'reverts';
 
 export interface InsightMetadata {
@@ -749,18 +811,8 @@ export function getPDFDataUri(doc: jsPDF): string {
 }
 
 // =============================================
-// TALBIYAH INSIGHTS (Khutbah Study Notes) PDF
-// Rendered from styled HTML via html2canvas so the PDF mirrors the on-screen
-// study notes - including properly shaped Arabic - and paginates cleanly,
-// placing each card whole instead of cutting it across a page break.
+// TALBIYAH INSIGHTS (Khutba Study Notes) PDF
 // =============================================
-
-interface TalbiyahQuizMC {
-  question: string;
-  options: string[];
-  correct_answer: string;
-  explanation: string;
-}
 
 interface TalbiyahInsightsData {
   title: string;
@@ -793,7 +845,12 @@ interface TalbiyahInsightsData {
   action_items?: Array<{ action: string; how_to: string }>;
   memory_aids?: Array<{ concept: string; memory_tip: string }>;
   quiz?: {
-    multiple_choice?: TalbiyahQuizMC[];
+    multiple_choice?: Array<{
+      question: string;
+      options: string[];
+      correct_answer: string;
+      explanation: string;
+    }>;
     short_answer?: Array<{ question: string; suggested_answer: string }>;
     reflection?: string[];
   };
@@ -803,321 +860,580 @@ interface TalbiyahInsightsData {
   family_discussion_guide?: string[];
 }
 
-// Palette mirrors the on-screen study-note cards
-interface TPalette { bg: string; border: string; text: string; bar: string; }
-const T_PALETTE: Record<string, TPalette> = {
-  emerald: { bg: '#ecfdf5', border: '#a7f3d0', text: '#047857', bar: '#059669' },
-  amber:   { bg: '#fffbeb', border: '#fde68a', text: '#b45309', bar: '#d97706' },
-  blue:    { bg: '#eff6ff', border: '#bfdbfe', text: '#1d4ed8', bar: '#3b82f6' },
-  violet:  { bg: '#f5f3ff', border: '#ddd6fe', text: '#6d28d9', bar: '#8b5cf6' },
-  yellow:  { bg: '#fefce8', border: '#fef08a', text: '#a16207', bar: '#eab308' },
-  red:     { bg: '#fef2f2', border: '#fecaca', text: '#b91c1c', bar: '#ef4444' },
-  pink:    { bg: '#fdf2f8', border: '#fbcfe8', text: '#be185d', bar: '#ec4899' },
-  teal:    { bg: '#f0fdfa', border: '#99f6e4', text: '#0f766e', bar: '#14b8a6' },
-  orange:  { bg: '#fff7ed', border: '#fed7aa', text: '#c2410c', bar: '#f97316' },
-  cyan:    { bg: '#ecfeff', border: '#a5f3fc', text: '#0e7490', bar: '#06b6d4' },
-};
+export async function generateTalbiyahInsightsPDF(data: TalbiyahInsightsData): Promise<void> {
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'a4',
+  });
 
-const T_ARABIC_STACK = "'Amiri','Scheherazade New','Traditional Arabic','Geeza Pro','Noto Naskh Arabic',serif";
-const T_BODY_STACK = "'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+  // Load Arabic font (Uthmani/Quranic script)
+  const hasArabicFont = await setupArabicFont(doc);
 
-function tEsc(text: unknown): string {
-  return String(text ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 18;
+  const contentWidth = pageWidth - margin * 2;
+  let yPos = margin;
 
-// Tidy the (already AI-cleaned) transcript so it reads professionally: collapse
-// runaway whitespace/blank lines, strip stray list bullets, drop empty paragraphs.
-function tCleanTranscript(raw: string): string[] {
-  return raw
-    .replace(/\r\n/g, '\n')
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\n{3,}/g, '\n\n')
-    .split('\n\n')
-    .map((p) => p.replace(/^\s*[-*•]\s*/, '').trim())
-    .filter((p) => p.length > 0);
-}
+  // Beautiful color palette
+  const AMBER = [217, 119, 6] as [number, number, number];       // Darker amber for better contrast
+  const EMERALD = [5, 150, 105] as [number, number, number];     // Rich emerald
+  const TEAL = [13, 148, 136] as [number, number, number];       // Teal accent
+  const SLATE_800 = [30, 41, 59] as [number, number, number];    // Dark slate for text
+  const SLATE_700 = [51, 65, 85] as [number, number, number];    // Dark medium slate
+  const SLATE_600 = [71, 85, 105] as [number, number, number];   // Medium slate
+  const SLATE_400 = [148, 163, 184] as [number, number, number]; // Light slate
+  const SLATE_500 = [100, 116, 139] as [number, number, number]; // Medium slate
+  const CREAM = [254, 252, 232] as [number, number, number];     // Warm cream background
+  const WHITE = [255, 255, 255] as [number, number, number];
+  const GOLD = [180, 140, 50] as [number, number, number];       // Gold accent
 
-// Build the ordered list of HTML "blocks" (each a card, or a title bar grouped
-// with its first card) that make up the study-notes PDF. Exported so the layout
-// can be rendered and visually checked on its own.
-export function buildTalbiyahInsightsBlocks(data: TalbiyahInsightsData): string[] {
-  const bar = (title: string, p: TPalette) =>
-    `<div style="background:${p.bar};color:#ffffff;font-weight:700;font-size:15px;letter-spacing:.3px;padding:10px 16px;border-radius:8px;margin:0 0 14px 0;">${tEsc(title)}</div>`;
-
-  const card = (p: TPalette, inner: string) =>
-    `<div style="background:${p.bg};border:1px solid ${p.border};border-radius:12px;padding:16px 18px;">${inner}</div>`;
-
-  const arabic = (text: string, size = 26) =>
-    `<div dir="rtl" style="font-family:${T_ARABIC_STACK};font-size:${size}px;line-height:2;color:#0f172a;text-align:right;margin:0 0 10px 0;">${tEsc(text)}</div>`;
-
-  const blocks: string[] = [];
-
-  // Group a section so its title bar always sits with its first card; remaining
-  // cards become their own blocks (each kept whole across page breaks).
-  const pushSection = (title: string, p: TPalette, items: string[]) => {
-    if (!items.length) return;
-    blocks.push(bar(title, p) + items[0]);
-    for (let i = 1; i < items.length; i++) blocks.push(items[i]);
-  };
-
-  // --- Header ---
-  const fmtDate = data.khutba_date
+  const formattedDate = data.khutba_date
     ? new Date(data.khutba_date).toLocaleDateString('en-US', {
-        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+        weekday: 'long',
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
       })
     : '';
-  const metaBits = [
-    data.speaker ? `By ${tEsc(data.speaker)}` : '',
-    data.location ? tEsc(data.location) : '',
-    fmtDate ? tEsc(fmtDate) : '',
-  ].filter(Boolean).join('&nbsp;&nbsp;&middot;&nbsp;&nbsp;');
-  blocks.push(`
-    <div style="background:linear-gradient(135deg,#059669 0%,#3b82f6 100%);color:#ffffff;border-radius:14px;padding:22px 24px;margin:0 0 6px 0;">
-      <div style="font-size:11px;text-transform:uppercase;letter-spacing:1.5px;opacity:.9;margin-bottom:8px;">Talbiyah Insights &middot; Khutbah Study Notes</div>
-      <div style="font-size:24px;font-weight:700;line-height:1.3;">${tEsc(data.title || 'Khutbah Study Notes')}</div>
-      ${metaBits ? `<div style="font-size:13px;opacity:.92;margin-top:10px;">${metaBits}</div>` : ''}
-    </div>`);
 
-  // --- Full Khutbah (cleaned transcript), professionally typeset ---
-  if (data.cleaned_transcript && data.cleaned_transcript.trim()) {
-    const paras = tCleanTranscript(data.cleaned_transcript);
-    if (paras.length) {
-      const para = (t: string) =>
-        `<p style="margin:0 0 11px 0;font-size:13.5px;line-height:1.75;color:#1f2937;text-align:justify;">${tEsc(t)}</p>`;
-      blocks.push(bar('Full Khutbah', T_PALETTE.emerald) + para(paras[0]));
-      for (let i = 1; i < paras.length; i++) blocks.push(para(paras[i]));
+  const addFooter = () => {
+    doc.setDrawColor(...SLATE_400);
+    doc.setLineWidth(0.3);
+    doc.line(margin, pageHeight - 15, pageWidth - margin, pageHeight - 15);
+    doc.setFontSize(8);
+    doc.setTextColor(...SLATE_600);
+    doc.setFont('helvetica', 'normal');
+    doc.text(
+      'Generated by Talbiyah Insights | Always consult qualified scholars for religious rulings',
+      pageWidth / 2,
+      pageHeight - 10,
+      { align: 'center' }
+    );
+    doc.text(`Page ${doc.getNumberOfPages()}`, pageWidth - margin, pageHeight - 10, { align: 'right' });
+  };
+
+  // Better page break with proper margin handling
+  const checkPageBreak = (neededHeight: number): boolean => {
+    const bottomMargin = 30;
+    if (yPos + neededHeight > pageHeight - bottomMargin) {
+      doc.addPage();
+      yPos = margin + 10;
+      addFooter();
+      return true;
     }
+    return false;
+  };
+
+  // Professional section header with proper spacing
+  const drawSectionHeader = (title: string, color: [number, number, number] = AMBER) => {
+    // Always check for page break with enough space for header + some content
+    checkPageBreak(35);
+
+    // Add space before section
+    yPos += 8;
+
+    // Draw header background
+    doc.setFillColor(...color);
+    doc.roundedRect(margin, yPos, contentWidth, 12, 2, 2, 'F');
+
+    // Draw header text
+    doc.setTextColor(...WHITE);
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'bold');
+    doc.text(title, margin + 6, yPos + 8.5);
+
+    // Reset for content
+    yPos += 18;
+    doc.setTextColor(...SLATE_800);
+    doc.setFont('helvetica', 'normal');
+  };
+
+  // Draw Arabic text - disabled due to rendering issues
+  // Arabic text is displayed in the web modal view only
+  const drawArabicBox = (_arabicText: string, _requestedFontSize: number = 14) => {
+    // Arabic rendering in PDF has been disabled - the web view displays Arabic properly
+    return;
+  };
+
+  // Draw paragraph with proper line calculation
+  const drawParagraph = (text: string, indent = 0) => {
+    doc.setTextColor(...SLATE_800);
+    doc.setFontSize(10);
+    doc.setFont('helvetica', 'normal');
+
+    const availableWidth = contentWidth - indent - 5;
+    const lines = doc.splitTextToSize(text, availableWidth);
+    const lineHeight = 5.5;
+    const totalHeight = lines.length * lineHeight;
+
+    checkPageBreak(totalHeight + 5);
+    doc.text(lines, margin + indent, yPos);
+    yPos += totalHeight + 4;
+  };
+
+  // Draw bullet point with proper spacing
+  const drawBullet = (text: string, bullet = '•') => {
+    doc.setFontSize(10);
+
+    const availableWidth = contentWidth - 15;
+    const lines = doc.splitTextToSize(text, availableWidth);
+    const lineHeight = 5;
+    const totalHeight = lines.length * lineHeight;
+
+    checkPageBreak(totalHeight + 4);
+
+    // Draw bullet
+    doc.setTextColor(...TEAL);
+    doc.text(bullet, margin + 4, yPos);
+
+    // Draw text
+    doc.setTextColor(...SLATE_800);
+    doc.text(lines, margin + 12, yPos);
+    yPos += totalHeight + 3;
+  };
+
+  // Header
+  doc.setFillColor(...AMBER);
+  doc.rect(0, 0, pageWidth, 35, 'F');
+  doc.setTextColor(...WHITE);
+  doc.setFontSize(20);
+  doc.setFont('helvetica', 'bold');
+  doc.text('TALBIYAH INSIGHTS', margin, 15);
+  doc.setFontSize(10);
+  doc.setFont('helvetica', 'normal');
+  doc.text('Khutbah Study Notes', margin, 22);
+
+  // Title on right
+  doc.setFontSize(11);
+  doc.setFont('helvetica', 'bold');
+  const titleLines = doc.splitTextToSize(data.title, 80);
+  doc.text(titleLines, pageWidth - margin, 12, { align: 'right' });
+
+  if (data.speaker) {
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`By ${data.speaker}`, pageWidth - margin, 20, { align: 'right' });
+  }
+  if (data.location) {
+    doc.text(data.location, pageWidth - margin, 25, { align: 'right' });
+  }
+  if (formattedDate) {
+    doc.text(formattedDate, pageWidth - margin, 30, { align: 'right' });
   }
 
-  // --- Main Points ---
-  if (data.main_points?.length) {
-    const items = data.main_points.map((p, i) => card(T_PALETTE.amber, `
-      <div style="display:flex;align-items:flex-start;gap:10px;">
-        <div style="flex:0 0 26px;width:26px;height:26px;border-radius:50%;background:${T_PALETTE.amber.bar};color:#fff;font-size:13px;font-weight:700;text-align:center;line-height:26px;">${i + 1}</div>
-        <div>
-          <div style="color:${T_PALETTE.amber.text};font-weight:700;font-size:14px;margin-bottom:5px;">${tEsc(p.point)}</div>
-          <div style="color:#4b5563;font-size:13px;line-height:1.6;">${tEsc(p.reflection)}</div>
-        </div>
-      </div>`));
-    pushSection('Main Points to Reflect Upon', T_PALETTE.amber, items);
-  }
+  yPos = 42;
+  addFooter();
 
-  // --- Key Quranic Words & Phrases ---
-  if (data.quranic_words_phrases?.length) {
-    const items = data.quranic_words_phrases.map((w) => card(T_PALETTE.emerald, `
-      ${w.arabic ? arabic(w.arabic, 28) : ''}
-      <div style="color:${T_PALETTE.emerald.text};font-weight:700;font-size:14px;margin-bottom:6px;">${tEsc(w.transliteration)}</div>
-      <div style="color:#1f2937;font-size:13px;margin-bottom:5px;"><span style="color:#6b7280;">Meaning:</span> ${tEsc(w.meaning)}</div>
-      <div style="color:#4b5563;font-size:12.5px;${w.quran_reference ? 'margin-bottom:5px;' : ''}"><span style="color:#6b7280;">Context:</span> ${tEsc(w.context)}</div>
-      ${w.quran_reference ? `<div style="color:${T_PALETTE.emerald.text};font-size:12.5px;font-weight:600;">${tEsc(w.quran_reference)}</div>` : ''}`));
-    pushSection('Key Quranic Words & Phrases', T_PALETTE.emerald, items);
-  }
+  // ===========================================
+  // FULL PDF CONTENT - ALL SECTIONS
+  // ===========================================
 
-  // --- Arabic Vocabulary ---
-  if (data.key_vocabulary?.length) {
-    const items = data.key_vocabulary.map((v) => card(T_PALETTE.violet, `
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px;">
-        <span style="color:${T_PALETTE.violet.text};font-weight:700;font-size:14px;">${tEsc(v.term)}</span>
-        ${v.arabic ? `<span dir="rtl" style="font-family:${T_ARABIC_STACK};font-size:20px;color:#0f172a;">${tEsc(v.arabic)}</span>` : ''}
-      </div>
-      <div style="color:#4b5563;font-size:13px;line-height:1.6;">${tEsc(v.definition)}</div>`));
-    pushSection('Arabic Vocabulary', T_PALETTE.violet, items);
-  }
+  // 1. Full Khutba Summary
+  if (data.cleaned_transcript) {
+    drawSectionHeader('Full Khutbah Summary', EMERALD);
 
-  // --- Key Themes ---
-  if (data.key_themes?.length) {
-    const rows = data.key_themes.map((t) => `
-      <div style="padding:8px 0;border-top:1px solid ${T_PALETTE.yellow.border};">
-        <div style="color:${T_PALETTE.yellow.text};font-weight:700;font-size:13.5px;margin-bottom:3px;">${tEsc(t.theme)}</div>
-        <div style="color:#4b5563;font-size:13px;line-height:1.6;">${tEsc(t.explanation)}</div>
-      </div>`).join('');
-    blocks.push(bar('Key Themes', T_PALETTE.yellow) + card(T_PALETTE.yellow, `<div style="margin-top:-8px;">${rows}</div>`));
-  }
+    // Render the transcript paragraphs from HTML so any Arabic the khateeb spoke
+    // displays correctly. jsPDF's base font cannot shape Arabic, which left those
+    // stretches of the transcript jumbled; html2canvas uses the browser's own
+    // text rendering (the same as the on-screen view), so Arabic reads properly
+    // while the surrounding English is unchanged.
+    try {
+      await (document as unknown as { fonts?: { ready?: Promise<unknown> } }).fonts?.ready;
+    } catch { /* fonts API unavailable */ }
 
-  // --- Quran to Reflect Upon ---
-  if (data.quran_references?.length) {
-    const items = data.quran_references.map((r) => card(T_PALETTE.emerald, `
-      ${r.arabic ? arabic(r.arabic, 26) : ''}
-      <div style="color:#1f2937;font-size:14px;font-style:italic;line-height:1.7;margin-bottom:8px;">&ldquo;${tEsc(r.translation)}&rdquo;</div>
-      <div style="color:${T_PALETTE.emerald.text};font-weight:700;font-size:12.5px;margin-bottom:8px;">${tEsc(r.reference)}</div>
-      <div style="background:#d1fae5;border-radius:8px;padding:10px 12px;"><span style="color:${T_PALETTE.emerald.text};font-weight:600;font-size:12.5px;">Reflection:</span> <span style="color:#4b5563;font-size:12.5px;">${tEsc(r.reflection)}</span></div>`));
-    pushSection('Quran to Reflect Upon', T_PALETTE.emerald, items);
-  }
+    const RENDER_PX = 700;
+    const renderParagraph = async (text: string): Promise<HTMLCanvasElement> => {
+      const el = document.createElement('div');
+      el.setAttribute('dir', 'auto');
+      el.style.cssText =
+        `position:fixed;left:-10000px;top:0;width:${RENDER_PX}px;background:#ffffff;` +
+        `font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,` +
+        `'Amiri','Scheherazade New','Noto Naskh Arabic','Geeza Pro',sans-serif;` +
+        `font-size:14px;line-height:1.75;color:#1e293b;text-align:justify;white-space:pre-wrap;`;
+      el.textContent = text;
+      document.body.appendChild(el);
+      try {
+        return await html2canvas(el, { scale: 2, backgroundColor: '#ffffff', logging: false, useCORS: true });
+      } finally {
+        document.body.removeChild(el);
+      }
+    };
 
-  // --- Hadith to Reflect Upon ---
-  if (data.hadith_references?.length) {
-    const items = data.hadith_references.map((r) => card(T_PALETTE.amber, `
-      ${r.arabic ? arabic(r.arabic, 26) : ''}
-      <div style="color:#1f2937;font-size:14px;font-style:italic;line-height:1.7;margin-bottom:8px;">&ldquo;${tEsc(r.translation)}&rdquo;</div>
-      <div style="color:${T_PALETTE.amber.text};font-weight:700;font-size:12.5px;margin-bottom:8px;">${tEsc(r.reference)}</div>
-      <div style="background:#fef3c7;border-radius:8px;padding:10px 12px;"><span style="color:${T_PALETTE.amber.text};font-weight:600;font-size:12.5px;">Reflection:</span> <span style="color:#4b5563;font-size:12.5px;">${tEsc(r.reflection)}</span></div>`));
-    pushSection('Hadith to Reflect Upon', T_PALETTE.amber, items);
-  }
+    const fullUsable = (pageHeight - 30) - (margin + 10);
+    const paragraphs = data.cleaned_transcript.split('\n\n').filter(p => p.trim());
+    for (const para of paragraphs) {
+      const text = para.trim();
+      try {
+        const canvas = await renderParagraph(text);
+        if (!canvas.width || !canvas.height) { drawParagraph(text); continue; }
+        const imgH = (canvas.height * contentWidth) / canvas.width;
 
-  // --- Action Items ---
-  if (data.action_items?.length) {
-    const items = data.action_items.map((a, i) => card(T_PALETTE.red, `
-      <div style="color:${T_PALETTE.red.text};font-weight:700;font-size:14px;margin-bottom:5px;">${i + 1}. ${tEsc(a.action)}</div>
-      <div style="color:#4b5563;font-size:13px;line-height:1.6;"><span style="color:#6b7280;">How:</span> ${tEsc(a.how_to)}</div>`));
-    pushSection('Action Items', T_PALETTE.red, items);
-  }
-
-  // --- Memory Aids ---
-  if (data.memory_aids?.length) {
-    const items = data.memory_aids.map((m) => card(T_PALETTE.pink, `
-      <div style="color:${T_PALETTE.pink.text};font-weight:700;font-size:13.5px;margin-bottom:4px;">${tEsc(m.concept)}</div>
-      <div style="color:#4b5563;font-size:13px;line-height:1.6;">${tEsc(m.memory_tip)}</div>`));
-    pushSection('Memory Aids', T_PALETTE.pink, items);
-  }
-
-  // --- Quiz ---
-  if (data.quiz) {
-    const q = data.quiz;
-    if (q.multiple_choice?.length) {
-      const items = q.multiple_choice.map((m, i) => {
-        const opts = (m.options || [])
-          .map((o) => `<div style="padding:4px 0;color:#374151;font-size:13px;">${tEsc(o)}</div>`).join('');
-        return card(T_PALETTE.blue, `
-          <div style="color:#1f2937;font-weight:700;font-size:13.5px;margin-bottom:8px;">${i + 1}. ${tEsc(m.question)}</div>
-          <div style="margin:0 0 8px 6px;">${opts}</div>
-          <div style="background:#dbeafe;border-radius:8px;padding:9px 12px;"><span style="color:${T_PALETTE.blue.text};font-weight:700;font-size:12.5px;">Answer: ${tEsc(m.correct_answer)}</span>${m.explanation ? `<span style="color:#4b5563;font-size:12.5px;"> &mdash; ${tEsc(m.explanation)}</span>` : ''}</div>`);
-      });
-      pushSection('Quiz · Multiple Choice', T_PALETTE.blue, items);
-    }
-    if (q.short_answer?.length) {
-      const items = q.short_answer.map((s, i) => card(T_PALETTE.violet, `
-        <div style="color:#1f2937;font-weight:700;font-size:13.5px;margin-bottom:6px;">${i + 1}. ${tEsc(s.question)}</div>
-        <div style="background:#ede9fe;border-radius:8px;padding:9px 12px;"><span style="color:${T_PALETTE.violet.text};font-weight:600;font-size:12.5px;">Suggested answer:</span> <span style="color:#4b5563;font-size:12.5px;">${tEsc(s.suggested_answer)}</span></div>`));
-      pushSection('Quiz · Short Answer', T_PALETTE.violet, items);
-    }
-    if (q.reflection?.length) {
-      const rows = q.reflection.map((r, i) =>
-        `<div style="padding:6px 0;color:#374151;font-size:13px;line-height:1.6;"><span style="color:${T_PALETTE.teal.text};font-weight:700;margin-right:6px;">${i + 1}.</span>${tEsc(r)}</div>`).join('');
-      blocks.push(bar('Deep Reflection Questions', T_PALETTE.teal) + card(T_PALETTE.teal, rows));
-    }
-  }
-
-  // --- Homework ---
-  if (data.homework?.length) {
-    const items = data.homework.map((h, i) => card(T_PALETTE.orange, `
-      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:5px;">
-        <div style="color:${T_PALETTE.orange.text};font-weight:700;font-size:13.5px;">${i + 1}. ${tEsc(h.task)}</div>
-        ${h.duration ? `<div style="flex:0 0 auto;background:#ffedd5;color:${T_PALETTE.orange.text};font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap;">${tEsc(h.duration)}</div>` : ''}
-      </div>
-      <div style="color:#4b5563;font-size:13px;line-height:1.6;">${tEsc(h.description)}</div>`));
-    pushSection('Homework Assignments', T_PALETTE.orange, items);
-  }
-
-  // --- Age-Appropriate Summaries ---
-  const kids = (data.summary_for_children || '').trim();
-  const teens = (data.summary_for_teens || '').trim();
-  if (kids || teens) {
-    let inner = '';
-    if (kids) inner += card(T_PALETTE.emerald, `<div style="color:${T_PALETTE.emerald.text};font-weight:700;font-size:13.5px;margin-bottom:5px;">For Children (5-10)</div><div style="color:#374151;font-size:13px;line-height:1.6;">${tEsc(kids)}</div>`);
-    if (kids && teens) inner += `<div style="height:10px;"></div>`;
-    if (teens) inner += card(T_PALETTE.violet, `<div style="color:${T_PALETTE.violet.text};font-weight:700;font-size:13.5px;margin-bottom:5px;">For Teens (11-17)</div><div style="color:#374151;font-size:13px;line-height:1.6;">${tEsc(teens)}</div>`);
-    blocks.push(bar('Age-Appropriate Summaries', T_PALETTE.cyan) + inner);
-  }
-
-  // --- Family Hour Discussion Guide ---
-  if (data.family_discussion_guide?.length) {
-    const rows = data.family_discussion_guide.map((it, i) => `
-      <div style="display:flex;align-items:flex-start;gap:10px;padding:6px 0;">
-        <div style="flex:0 0 24px;width:24px;height:24px;border-radius:50%;background:${T_PALETTE.teal.bar};color:#fff;font-size:12px;font-weight:700;text-align:center;line-height:24px;">${i + 1}</div>
-        <div style="color:#374151;font-size:13px;line-height:1.6;padding-top:2px;">${tEsc(it)}</div>
-      </div>`).join('');
-    blocks.push(bar('Family Hour Discussion Guide', T_PALETTE.teal) + card(T_PALETTE.teal, rows));
-  }
-
-  return blocks;
-}
-
-export async function generateTalbiyahInsightsPDF(data: TalbiyahInsightsData): Promise<void> {
-  const CONTENT_PX = 760;
-  const blocks = buildTalbiyahInsightsBlocks(data);
-
-  // --- Render the blocks off-screen and compose the paginated PDF ---
-  const host = document.createElement('div');
-  host.style.cssText = `position:fixed;left:-10000px;top:0;width:${CONTENT_PX}px;background:#ffffff;z-index:-1;font-family:${T_BODY_STACK};color:#1e293b;`;
-  host.innerHTML = blocks
-    .map((b) => `<div class="t-pdf-block" style="width:${CONTENT_PX}px;background:#ffffff;box-sizing:border-box;padding:0;">${b}</div>`)
-    .join('');
-  document.body.appendChild(host);
-
-  try {
-    try { await (document as unknown as { fonts?: { ready?: Promise<unknown> } }).fonts?.ready; } catch { /* fonts API unavailable */ }
-
-    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    const pageW = doc.internal.pageSize.getWidth();
-    const pageH = doc.internal.pageSize.getHeight();
-    const marginX = 12;
-    const marginTop = 12;
-    const marginBottom = 16;
-    const contentW = pageW - marginX * 2;
-    const usableH = pageH - marginTop - marginBottom;
-    const gap = 4;
-    let y = marginTop;
-
-    const els = Array.from(host.querySelectorAll<HTMLElement>('.t-pdf-block'));
-    for (const el of els) {
-      const canvas = await html2canvas(el, { scale: 2, backgroundColor: '#ffffff', logging: false, useCORS: true });
-      if (!canvas.width || !canvas.height) continue;
-      const hmm = (canvas.height * contentW) / canvas.width;
-
-      if (hmm <= usableH) {
-        if (y + hmm > pageH - marginBottom) { doc.addPage(); y = marginTop; }
-        doc.addImage(canvas, 'PNG', marginX, y, contentW, hmm, undefined, 'FAST');
-        y += hmm + gap;
-      } else {
-        // Block taller than one page: slice it vertically across pages.
-        const pxPerMm = canvas.width / contentW;
-        const slicePx = Math.max(1, Math.floor(usableH * pxPerMm));
-        let sy = 0;
-        if (y > marginTop) { doc.addPage(); y = marginTop; }
-        while (sy < canvas.height) {
-          const sh = Math.min(slicePx, canvas.height - sy);
-          const slice = document.createElement('canvas');
-          slice.width = canvas.width;
-          slice.height = sh;
-          const ctx = slice.getContext('2d');
-          if (ctx) {
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, slice.width, slice.height);
-            ctx.drawImage(canvas, 0, sy, canvas.width, sh, 0, 0, canvas.width, sh);
+        if (imgH <= fullUsable) {
+          checkPageBreak(imgH + 4);
+          doc.addImage(canvas, 'PNG', margin, yPos, contentWidth, imgH, undefined, 'FAST');
+          yPos += imgH + 4;
+        } else {
+          // Paragraph taller than a page: slice it across pages.
+          const pxPerMm = canvas.width / contentWidth;
+          const slicePx = Math.max(1, Math.floor(fullUsable * pxPerMm));
+          let sy = 0;
+          checkPageBreak(fullUsable);
+          while (sy < canvas.height) {
+            const sh = Math.min(slicePx, canvas.height - sy);
+            const slice = document.createElement('canvas');
+            slice.width = canvas.width;
+            slice.height = sh;
+            const ctx = slice.getContext('2d');
+            if (ctx) {
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, slice.width, slice.height);
+              ctx.drawImage(canvas, 0, sy, canvas.width, sh, 0, 0, canvas.width, sh);
+            }
+            const shmm = sh / pxPerMm;
+            if (yPos + shmm > pageHeight - 30 + 0.5) { doc.addPage(); yPos = margin + 10; addFooter(); }
+            doc.addImage(slice, 'PNG', margin, yPos, contentWidth, shmm, undefined, 'FAST');
+            yPos += shmm;
+            sy += sh;
+            if (sy < canvas.height) { doc.addPage(); yPos = margin + 10; addFooter(); }
           }
-          const shmm = sh / pxPerMm;
-          if (y + shmm > pageH - marginBottom + 0.5) { doc.addPage(); y = marginTop; }
-          doc.addImage(slice, 'PNG', marginX, y, contentW, shmm, undefined, 'FAST');
-          y += shmm;
-          sy += sh;
-          if (sy < canvas.height) { doc.addPage(); y = marginTop; }
+          yPos += 4;
         }
-        y += gap;
+      } catch {
+        // If rasterising fails for any reason, fall back to the plain text path.
+        drawParagraph(text);
       }
     }
+    yPos += 3;
+  }
 
-    // Footer on every page
-    const pages = doc.getNumberOfPages();
-    for (let i = 1; i <= pages; i++) {
-      doc.setPage(i);
-      doc.setDrawColor(203, 213, 225);
-      doc.setLineWidth(0.3);
-      doc.line(marginX, pageH - 12, pageW - marginX, pageH - 12);
-      doc.setFontSize(8);
-      doc.setTextColor(100, 116, 139);
+  // 2. Main Points
+  if (data.main_points && data.main_points.length > 0) {
+    drawSectionHeader('Main Points to Reflect Upon', AMBER);
+    data.main_points.forEach((p, i) => {
+      const pointLines = doc.splitTextToSize(`${i + 1}. ${p.point}`, contentWidth - 10);
+      const reflectionLines = doc.splitTextToSize(p.reflection, contentWidth - 15);
+      const totalHeight = pointLines.length * 5 + reflectionLines.length * 4.5 + 12;
+
+      checkPageBreak(totalHeight);
+
+      doc.setTextColor(...AMBER);
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'bold');
+      doc.text(pointLines, margin + 4, yPos);
+      yPos += pointLines.length * 5 + 2;
+
+      doc.setTextColor(...SLATE_600);
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'italic');
+      doc.text(reflectionLines, margin + 8, yPos);
+      yPos += reflectionLines.length * 4.5 + 8;
+    });
+  }
+
+  // 3. Key Themes
+  if (data.key_themes && data.key_themes.length > 0) {
+    drawSectionHeader('Key Themes', [234, 179, 8]);
+    checkPageBreak(30);
+    let xPos = margin + 4;
+    let lineY = yPos;
+    const tagHeight = 8;
+    const tagPadding = 4;
+
+    data.key_themes.forEach((t) => {
+      const themeText = t.theme;
+      doc.setFontSize(9);
+      const textWidth = doc.getTextWidth(themeText) + tagPadding * 2;
+
+      if (xPos + textWidth > pageWidth - margin) {
+        xPos = margin + 4;
+        lineY += tagHeight + 4;
+        checkPageBreak(tagHeight + 4);
+      }
+
+      doc.setFillColor(254, 243, 199);
+      doc.roundedRect(xPos, lineY - 5, textWidth, tagHeight, 2, 2, 'F');
+      doc.setTextColor(180, 140, 50);
       doc.setFont('helvetica', 'normal');
-      doc.text('Generated by Talbiyah Insights  |  Always consult qualified scholars for religious rulings', pageW / 2, pageH - 7, { align: 'center' });
-      doc.text(`Page ${i} of ${pages}`, pageW - marginX, pageH - 7, { align: 'right' });
+      doc.text(themeText, xPos + tagPadding, lineY);
+      xPos += textWidth + 6;
+    });
+    yPos = lineY + tagHeight + 10;
+  }
+
+  // 4. Quranic Words & Phrases
+  if (data.quranic_words_phrases && data.quranic_words_phrases.length > 0) {
+    drawSectionHeader('Key Quranic Words & Phrases', EMERALD);
+    data.quranic_words_phrases.forEach(w => {
+      const contextLines = doc.splitTextToSize(`Context: ${w.context}`, contentWidth - 15);
+      const arabicBoxHeight = 40;
+      const meaningBoxHeight = 14;
+      const contextHeight = contextLines.length * 4.5 + 4;
+      const totalHeight = arabicBoxHeight + meaningBoxHeight + contextHeight + 20;
+
+      checkPageBreak(totalHeight);
+
+      drawArabicBox(w.arabic, 22);
+
+      doc.setFontSize(11);
+      doc.setTextColor(...TEAL);
+      doc.setFont('helvetica', 'bold');
+      doc.text(w.transliteration, margin + 6, yPos);
+      yPos += 7;
+
+      doc.setFillColor(240, 253, 244);
+      doc.roundedRect(margin + 2, yPos - 3, contentWidth - 4, meaningBoxHeight, 2, 2, 'F');
+      doc.setTextColor(...SLATE_800);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+      doc.text(`Meaning: ${w.meaning}`, margin + 8, yPos + 5);
+      yPos += meaningBoxHeight + 4;
+
+      doc.setTextColor(...SLATE_600);
+      doc.setFontSize(9);
+      doc.text(contextLines, margin + 6, yPos);
+      yPos += contextHeight + 8;
+    });
+  }
+
+  // 5. Key Vocabulary
+  if (data.key_vocabulary && data.key_vocabulary.length > 0) {
+    drawSectionHeader('Arabic Vocabulary', [139, 92, 246]);
+    const headers = ['Term', 'Arabic', 'Definition'];
+    const rows = data.key_vocabulary.map(v => [v.term, v.arabic || '-', v.definition]);
+    autoTable(doc, {
+      startY: yPos,
+      head: [headers],
+      body: rows,
+      margin: { left: margin, right: margin },
+      headStyles: { fillColor: [139, 92, 246], textColor: WHITE, fontSize: 10, cellPadding: 4 },
+      bodyStyles: { textColor: SLATE_800, fontSize: 10, cellPadding: 4 },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
+      columnStyles: {
+        0: { cellWidth: 40 },
+        1: { cellWidth: 50, font: hasArabicFont ? 'AmiriQuran' : 'helvetica', fontSize: 16, halign: 'right' },
+        2: { cellWidth: 'auto' }
+      },
+    });
+    yPos = doc.lastAutoTable.finalY + 10;
+  }
+
+  // 6. Quran References
+  if (data.quran_references && data.quran_references.length > 0) {
+    drawSectionHeader('Quran References', EMERALD);
+    data.quran_references.forEach(ref => {
+      const translationLines = doc.splitTextToSize(`"${ref.translation}"`, contentWidth - 20);
+      const reflectionLines = doc.splitTextToSize(`Reflection: ${ref.reflection}`, contentWidth - 20);
+      const arabicBoxHeight = ref.arabic ? 45 : 0;
+      const translationHeight = translationLines.length * 5.5 + 8;
+      const reflectionBoxHeight = reflectionLines.length * 5 + 12;
+      const totalHeight = arabicBoxHeight + translationHeight + reflectionBoxHeight + 25;
+
+      checkPageBreak(totalHeight);
+
+      if (ref.arabic) {
+        drawArabicBox(ref.arabic, 20);
+      }
+
+      const borderStartY = yPos - 2;
+      doc.setTextColor(...SLATE_800);
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'italic');
+      doc.text(translationLines, margin + 12, yPos);
+      yPos += translationLines.length * 5.5;
+
+      doc.setDrawColor(...EMERALD);
+      doc.setLineWidth(2);
+      doc.line(margin + 4, borderStartY, margin + 4, yPos + 2);
+      yPos += 6;
+
+      doc.setTextColor(...EMERALD);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.text(ref.reference, margin + 12, yPos);
+      yPos += 8;
+
+      const reflectionBoxY = yPos - 3;
+      doc.setFillColor(240, 253, 244);
+      doc.roundedRect(margin + 2, reflectionBoxY, contentWidth - 4, reflectionBoxHeight, 2, 2, 'F');
+      doc.setTextColor(...SLATE_600);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      doc.text(reflectionLines, margin + 8, yPos + 4);
+      yPos += reflectionBoxHeight + 10;
+    });
+  }
+
+  // 7. Hadith References
+  if (data.hadith_references && data.hadith_references.length > 0) {
+    drawSectionHeader('Hadith References', AMBER);
+    data.hadith_references.forEach(ref => {
+      const hadithLines = doc.splitTextToSize(`"${ref.translation}"`, contentWidth - 10);
+      const reflectionLines = doc.splitTextToSize(`Reflection: ${ref.reflection}`, contentWidth - 10);
+      const totalHeight = hadithLines.length * 5 + reflectionLines.length * 4.5 + 20;
+
+      checkPageBreak(totalHeight);
+
+      doc.setTextColor(...SLATE_700);
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'italic');
+      doc.text(hadithLines, margin + 6, yPos);
+      yPos += hadithLines.length * 5 + 3;
+
+      doc.setTextColor(...AMBER);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.text(ref.reference, margin + 6, yPos);
+      yPos += 6;
+
+      doc.setTextColor(...SLATE_600);
+      doc.setFont('helvetica', 'normal');
+      doc.text(reflectionLines, margin + 6, yPos);
+      yPos += reflectionLines.length * 4.5 + 8;
+    });
+  }
+
+  // 8. Action Items
+  if (data.action_items && data.action_items.length > 0) {
+    drawSectionHeader('Action Items', [239, 68, 68]);
+    data.action_items.forEach((item, i) => {
+      const actionLines = doc.splitTextToSize(`${i + 1}. ${item.action}`, contentWidth - 10);
+      const howLines = doc.splitTextToSize(`How: ${item.how_to}`, contentWidth - 15);
+      const totalHeight = actionLines.length * 5 + howLines.length * 4.5 + 10;
+
+      checkPageBreak(totalHeight);
+
+      doc.setTextColor(239, 68, 68);
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'bold');
+      doc.text(actionLines, margin + 4, yPos);
+      yPos += actionLines.length * 5 + 2;
+
+      doc.setTextColor(...SLATE_600);
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'normal');
+      doc.text(howLines, margin + 10, yPos);
+      yPos += howLines.length * 4.5 + 8;
+    });
+  }
+
+  // 9. Quiz - Questions only (answers not shown in PDF)
+  if (data.quiz?.multiple_choice && data.quiz.multiple_choice.length > 0) {
+    drawSectionHeader('Quiz', [59, 130, 246]);
+    data.quiz.multiple_choice.forEach((q, i) => {
+      const questionLines = doc.splitTextToSize(`${i + 1}. ${q.question}`, contentWidth - 10);
+      const optionsHeight = (q.options?.length || 4) * 6;
+      const totalHeight = questionLines.length * 5 + optionsHeight + 10;
+
+      checkPageBreak(totalHeight);
+
+      doc.setTextColor(...SLATE_700);
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'bold');
+      doc.text(questionLines, margin + 4, yPos);
+      yPos += questionLines.length * 5 + 3;
+
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'normal');
+      doc.setTextColor(...SLATE_600);
+      q.options.forEach(opt => {
+        doc.text(`   ○  ${opt}`, margin + 8, yPos);
+        yPos += 6;
+      });
+      yPos += 5;
+    });
+  }
+
+  // 10. Homework
+  if (data.homework && data.homework.length > 0) {
+    drawSectionHeader('Homework', [249, 115, 22]);
+    data.homework.forEach((hw, i) => {
+      const descLines = doc.splitTextToSize(hw.description, contentWidth - 15);
+      const totalHeight = 8 + descLines.length * 4.5 + 8;
+
+      checkPageBreak(totalHeight);
+
+      doc.setTextColor(249, 115, 22);
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'bold');
+      doc.text(`${i + 1}. ${hw.task}`, margin + 4, yPos);
+
+      doc.setTextColor(...SLATE_500);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(9);
+      const taskWidth = doc.getTextWidth(`${i + 1}. ${hw.task}`);
+      doc.text(`(${hw.duration})`, margin + 8 + taskWidth, yPos);
+      yPos += 6;
+
+      doc.setTextColor(...SLATE_700);
+      doc.text(descLines, margin + 10, yPos);
+      yPos += descLines.length * 4.5 + 6;
+    });
+  }
+
+  // 11. Age-Appropriate Summaries
+  if (data.summary_for_children || data.summary_for_teens) {
+    drawSectionHeader('Age-Appropriate Summaries', [6, 182, 212]);
+
+    if (data.summary_for_children) {
+      const childLines = doc.splitTextToSize(data.summary_for_children, contentWidth - 10);
+      const totalHeight = 8 + childLines.length * 4.5 + 6;
+      checkPageBreak(totalHeight);
+
+      doc.setTextColor(6, 182, 212);
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'bold');
+      doc.text('For Children (5-10):', margin + 4, yPos);
+      yPos += 6;
+
+      doc.setTextColor(...SLATE_700);
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'normal');
+      doc.text(childLines, margin + 6, yPos);
+      yPos += childLines.length * 4.5 + 8;
     }
 
-    const filename = `Talbiyah-Insights-${(data.title || 'khutbah').replace(/[^a-zA-Z0-9]/g, '-').substring(0, 50)}.pdf`;
-    doc.save(filename);
-  } finally {
-    document.body.removeChild(host);
+    if (data.summary_for_teens) {
+      const teenLines = doc.splitTextToSize(data.summary_for_teens, contentWidth - 10);
+      const totalHeight = 8 + teenLines.length * 4.5 + 6;
+      checkPageBreak(totalHeight);
+
+      doc.setTextColor(139, 92, 246);
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'bold');
+      doc.text('For Teens (11-17):', margin + 4, yPos);
+      yPos += 6;
+
+      doc.setTextColor(...SLATE_700);
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'normal');
+      doc.text(teenLines, margin + 6, yPos);
+      yPos += teenLines.length * 4.5 + 8;
+    }
   }
+
+  // 12. Family Discussion Guide
+  if (data.family_discussion_guide && data.family_discussion_guide.length > 0) {
+    drawSectionHeader('Family Discussion Guide', TEAL);
+    data.family_discussion_guide.forEach((item, i) => {
+      const lines = doc.splitTextToSize(`${i + 1}. ${item}`, contentWidth - 15);
+      const totalHeight = lines.length * 5 + 4;
+
+      checkPageBreak(totalHeight);
+
+      doc.setTextColor(...TEAL);
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
+      doc.text(`${i + 1}.`, margin + 4, yPos);
+
+      doc.setTextColor(...SLATE_700);
+      doc.text(lines.map((l: string, idx: number) => idx === 0 ? l.substring(3) : l), margin + 12, yPos);
+      yPos += lines.length * 5 + 4;
+    });
+  }
+
+  // Save PDF
+  const filename = `Talbiyah-Insights-${data.title.replace(/[^a-zA-Z0-9]/g, '-').substring(0, 50)}.pdf`;
+  doc.save(filename);
 }
