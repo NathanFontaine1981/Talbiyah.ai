@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import RecentCourseSessionsCard from '../../components/RecentCourseSessionsCard';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../lib/supabaseClient';
 import OnboardingChecklist from '../../components/teacher/OnboardingChecklist';
@@ -495,6 +496,11 @@ export default function TeacherHub() {
               </button>
             ))}
           </div>
+        </div>
+
+        {/* Recent course sessions — jump straight to study notes */}
+        <div className="mb-8">
+          <RecentCourseSessionsCard userId={userId} mode="teacher" />
         </div>
 
         {/* Upcoming Lessons Details */}

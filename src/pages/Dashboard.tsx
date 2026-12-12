@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import UpcomingSessionsCard from '../components/UpcomingSessionsCard';
+import RecentCourseSessionsCard from '../components/RecentCourseSessionsCard';
 import RecentMessagesCard from '../components/RecentMessagesCard';
 import LearningStatsWidget from '../components/LearningStatsWidget';
 import RecommendedActionsCard from '../components/RecommendedActionsCard';
@@ -1015,6 +1016,13 @@ export default function Dashboard() {
                 <div className="mb-6">
                   <UpcomingSessionsCard />
                 </div>
+
+                {/* Recent course sessions — quick jump to study notes */}
+                {userId && (
+                  <div className="mb-6">
+                    <RecentCourseSessionsCard userId={userId} mode="student" />
+                  </div>
+                )}
 
                 {/* The Daily Companion — today's Qur'an plan */}
                 {enabledWidgets.has('quran_day') && <DailyCompanionCard />}
