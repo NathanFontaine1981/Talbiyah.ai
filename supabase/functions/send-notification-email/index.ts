@@ -113,6 +113,8 @@ type NotificationType =
   | "lesson_acknowledged"
   | "lesson_declined"
   | "teacher_application_received"
+  | "teacher_application_acknowledgement"
+  | "teacher_application_declined"
   | "referral_reward"
   | "hours_transferred"
   | "teacher_new_booking"
@@ -225,6 +227,12 @@ Deno.serve(async (req: Request) => {
         break;
       case "teacher_application_received":
         emailContent = getTeacherApplicationEmail(payload);
+        break;
+      case "teacher_application_acknowledgement":
+        emailContent = getTeacherApplicationAckEmail(payload);
+        break;
+      case "teacher_application_declined":
+        emailContent = getTeacherApplicationDeclinedEmail(payload);
         break;
       case "referral_reward":
         emailContent = getReferralRewardEmail(payload);
@@ -958,9 +966,9 @@ function getTeacherApprovedEmail(payload: NotificationPayload): { subject: strin
             <div style="background: #f0fdf4; border-radius: 8px; padding: 20px; margin: 20px 0;">
               <h3 style="margin: 0 0 16px 0; color: #065f46; font-size: 18px;">📋 Next Steps:</h3>
               <ol style="margin: 0; padding-left: 20px; color: #047857;">
+                <li style="margin-bottom: 10px;"><strong>Complete Your Onboarding Checklist</strong> - Work through the steps in your Teacher Hub to get fully set up</li>
                 <li style="margin-bottom: 10px;"><strong>Set Your Availability</strong> - Add your teaching schedule so students can book lessons</li>
                 <li style="margin-bottom: 10px;"><strong>Complete Your Profile</strong> - Add a professional photo and bio to attract students</li>
-                <li style="margin-bottom: 10px;"><strong>Wait for Bookings</strong> - You'll receive email notifications when students book lessons</li>
               </ol>
             </div>
 
@@ -972,13 +980,81 @@ function getTeacherApprovedEmail(payload: NotificationPayload): { subject: strin
           </div>
 
           <div style="text-align: center; margin: 30px 0;">
-            <a href="https://talbiyah.ai/teacher/availability" style="display: inline-block; background: linear-gradient(135deg, #10b981 0%, #06b6d4 100%); color: white; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: 600; font-size: 16px;">
-              Set Your Availability Now
+            <a href="https://talbiyah.ai/teacher/hub" style="display: inline-block; background: linear-gradient(135deg, #10b981 0%, #06b6d4 100%); color: white; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: 600; font-size: 16px;">
+              Start Your Onboarding Checklist
             </a>
           </div>
 
           <div style="text-align: center; padding: 20px; border-top: 1px solid #e2e8f0; color: #94a3b8; font-size: 13px;">
             <p style="margin: 0;">Talbiyah.ai - At Your Service</p>
+          </div>
+        </body>
+      </html>
+    `
+  };
+}
+
+function getTeacherApplicationAckEmail(payload: NotificationPayload): { subject: string; html: string } {
+  return {
+    subject: `📝 We've received your teacher application — Talbiyah.ai`,
+    html: `
+      <!DOCTYPE html>
+      <html>
+        <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <div style="background: linear-gradient(135deg, #10b981 0%, #06b6d4 100%); border-radius: 16px; padding: 40px; text-align: center; margin-bottom: 30px;">
+            <div style="font-size: 56px; margin-bottom: 10px;">📝</div>
+            <h1 style="color: white; margin: 0 0 10px 0; font-size: 26px;">Application Received</h1>
+            <p style="color: rgba(255,255,255,0.95); font-size: 17px; margin: 0;">Thank you for applying to teach with us</p>
+          </div>
+          <div style="background: white; border-radius: 12px; padding: 30px; margin-bottom: 24px; border: 1px solid #e2e8f0;">
+            <p style="margin: 0 0 18px 0; color: #0f172a; font-size: 18px;"><strong>As-salamu alaykum ${payload.recipient_name},</strong></p>
+            <p style="margin: 0 0 18px 0; color: #334155; font-size: 16px;">
+              Jazak Allahu khayran for applying to join the Talbiyah.ai teaching team. We've received your application and it's now with our team for review.
+            </p>
+            <div style="background: #f0fdf4; border-radius: 8px; padding: 18px; margin: 18px 0;">
+              <p style="margin: 0; color: #065f46; font-size: 15px;">
+                ⏳ <strong>We aim to review every application within 3 working days</strong> and will email you as soon as there's an update.
+              </p>
+            </div>
+            <p style="margin: 0; color: #334155; font-size: 15px;">
+              In the meantime, if there's anything you'd like to add or ask, just reply to this email — we read every message.
+            </p>
+          </div>
+          <div style="text-align: center; padding: 20px; border-top: 1px solid #e2e8f0; color: #94a3b8; font-size: 13px;">
+            <p style="margin: 0;">Talbiyah.ai — At Your Service</p>
+          </div>
+        </body>
+      </html>
+    `
+  };
+}
+
+function getTeacherApplicationDeclinedEmail(payload: NotificationPayload): { subject: string; html: string } {
+  const reason = payload.data?.reason ? sanitizeForHtml(String(payload.data.reason)) : '';
+  return {
+    subject: `Your Talbiyah.ai teacher application`,
+    html: `
+      <!DOCTYPE html>
+      <html>
+        <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
+          <div style="background: linear-gradient(135deg, #64748b 0%, #334155 100%); border-radius: 16px; padding: 36px; text-align: center; margin-bottom: 30px;">
+            <h1 style="color: white; margin: 0; font-size: 24px;">About your application</h1>
+          </div>
+          <div style="background: white; border-radius: 12px; padding: 30px; margin-bottom: 24px; border: 1px solid #e2e8f0;">
+            <p style="margin: 0 0 18px 0; color: #0f172a; font-size: 18px;"><strong>As-salamu alaykum ${payload.recipient_name},</strong></p>
+            <p style="margin: 0 0 18px 0; color: #334155; font-size: 16px;">
+              Jazak Allahu khayran for your interest in teaching with Talbiyah.ai and for the time you put into your application. After careful review, we're not able to move forward with it at this time.
+            </p>
+            ${reason ? `<div style="background: #f8fafc; border-left: 3px solid #cbd5e1; border-radius: 6px; padding: 14px 16px; margin: 18px 0;"><p style="margin: 0; color: #475569; font-size: 14px;">${reason}</p></div>` : ''}
+            <p style="margin: 0 0 18px 0; color: #334155; font-size: 16px;">
+              This isn't a reflection of your worth or knowledge, and you're welcome to apply again in the future as your experience grows. We ask Allah to bless you and make your path easy.
+            </p>
+            <p style="margin: 0; color: #334155; font-size: 15px;">
+              If you'd like any feedback, just reply to this email.
+            </p>
+          </div>
+          <div style="text-align: center; padding: 20px; border-top: 1px solid #e2e8f0; color: #94a3b8; font-size: 13px;">
+            <p style="margin: 0;">Talbiyah.ai — At Your Service</p>
           </div>
         </body>
       </html>

@@ -19,6 +19,11 @@ interface GenerateCourseInsightsRequest {
   // webhook, the recovery/sweep fallback) set this so they can't both run the
   // ~5-minute job or double-notify. Manual regeneration omits it (defaults false).
   skip_if_exists?: boolean;
+  // When true, generate the notes but do NOT email enrolled students, and mark the
+  // insight notify_suppressed=true so the sweep watchdog never auto-sends it either.
+  // Used for review-before-send regeneration; a later explicit notify-course-insights
+  // call can still deliver it.
+  skip_notify?: boolean;
 }
 
 const COURSE_INSIGHT_PROMPT = `You are an expert Islamic studies note-taker and curriculum designer. Your role is to produce comprehensive, beautifully structured study notes from a course (intensive course) session transcript.
@@ -527,7 +532,7 @@ Deno.serve(async (req: Request) => {
   const startTime = Date.now();
 
   try {
-    const { course_session_id, mode = "study_notes", images, image_urls, skip_if_exists = false }: GenerateCourseInsightsRequest = await req.json();
+    const { course_session_id, mode = "study_notes", images, image_urls, skip_if_exists = false, skip_notify = false }: GenerateCourseInsightsRequest = await req.json();
 
     if (!course_session_id) {
       return new Response(
@@ -757,6 +762,13 @@ Deno.serve(async (req: Request) => {
       .update({ status: "generating" })
       .eq("id", course_session_id);
 
+    // Run the heavy generation in the BACKGROUND and return 202 immediately. A full
+    // class transcript takes ~4-5 min to turn into notes; if the caller waits for that
+    // on a single HTTP response it hits the gateway's 150s idle limit (IDLE_TIMEOUT /
+    // 504) and the notes never render. EdgeRuntime.waitUntil keeps the isolate alive
+    // until the job finishes, so generation always completes server-side. (Same pattern
+    // handle-recording-webhook already uses.)
+    const runStudyNotesGeneration = async () => {
     // Fetch previous session summaries for continuity
     let previousSessionContext = "";
     if (session.session_number > 1) {
@@ -850,10 +862,7 @@ Generate the study notes following the exact format specified in the system prom
         .update({ status: "transcript_added" })
         .eq("id", course_session_id);
 
-      return new Response(
-        JSON.stringify({ error: "Failed to generate insights", details: err?.message || String(err) }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+      return;
     }
 
     if (!generatedText) {
@@ -862,10 +871,7 @@ Generate the study notes following the exact format specified in the system prom
         .update({ status: "transcript_added" })
         .eq("id", course_session_id);
 
-      return new Response(
-        JSON.stringify({ error: "No response generated from AI" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+      return;
     }
 
     if (stopReason === "max_tokens") {
@@ -934,6 +940,7 @@ Generate the study notes following the exact format specified in the system prom
           ai_model: "claude-sonnet-4-6",
           confidence_score: 0.85,
           processing_time_ms: processingTime,
+          notify_suppressed: skip_notify,
         })
         .eq("id", existingInsight[0].id)
         .select()
@@ -953,6 +960,7 @@ Generate the study notes following the exact format specified in the system prom
           ai_model: "claude-sonnet-4-6",
           confidence_score: 0.85,
           processing_time_ms: processingTime,
+          notify_suppressed: skip_notify,
         })
         .select()
         .single();
@@ -962,10 +970,11 @@ Generate the study notes following the exact format specified in the system prom
 
     if (saveError) {
       console.error("Error saving insight:", saveError);
-      return new Response(
-        JSON.stringify({ error: "Failed to save insight", details: saveError.message }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
+      await supabase
+        .from("course_sessions")
+        .update({ status: "transcript_added" })
+        .eq("id", course_session_id);
+      return;
     }
 
     // Mark session as published
@@ -976,34 +985,52 @@ Generate the study notes following the exact format specified in the system prom
 
     console.log(`Course insight saved successfully: ${savedInsight.id}`);
 
-    // Auto-notify enrolled students (fire and forget)
-    fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/notify-course-insights`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
-      },
-      body: JSON.stringify({ course_insight_id: savedInsight.id }),
-    }).then(async (r) => {
-      if (r.ok) {
-        const data = await r.json();
-        console.log(`Auto-notified students: ${data.email_count || 0} emails sent`);
-      } else {
-        console.error("Auto-notify failed:", await r.text());
-      }
-    }).catch(e => console.error("Auto-notify error:", e));
+    // Auto-notify enrolled students (fire and forget) — unless suppressed for review.
+    if (skip_notify) {
+      console.log(`skip_notify set — notes saved but NO student notification sent (insight ${savedInsight.id}, notify_suppressed=true).`);
+    } else {
+      fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/notify-course-insights`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+        },
+        body: JSON.stringify({ course_insight_id: savedInsight.id }),
+      }).then(async (r) => {
+        if (r.ok) {
+          const data = await r.json();
+          console.log(`Auto-notified students: ${data.email_count || 0} emails sent`);
+        } else {
+          console.error("Auto-notify failed:", await r.text());
+        }
+      }).catch(e => console.error("Auto-notify error:", e));
+    }
 
+      console.log(`Study notes background job complete for session ${course_session_id}: insight ${savedInsight.id}`);
+    };
+
+    // @ts-ignore — EdgeRuntime is provided by the Supabase edge runtime
+    EdgeRuntime.waitUntil(
+      runStudyNotesGeneration().catch(async (e) => {
+        console.error("Study notes background job failed:", e);
+        await supabase
+          .from("course_sessions")
+          .update({ status: "transcript_added" })
+          .eq("id", course_session_id);
+      })
+    );
+
+    // Return immediately — generation continues in the background (see waitUntil above).
     return new Response(
       JSON.stringify({
         success: true,
+        accepted: true,
         mode: "study_notes",
-        insight_id: savedInsight.id,
         course_session_id,
-        title: insightTitle,
-        summary,
-        processing_time_ms: processingTime,
+        status: "generating",
+        message: "Study notes are generating in the background and will appear in 3-5 minutes.",
       }),
-      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      { status: 202, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (error: any) {
     console.error("Error in generate-course-insights:", error);
