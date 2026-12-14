@@ -149,6 +149,9 @@ export default function KhutbaReflections() {
   const [sendingEmails, setSendingEmails] = useState(false);
   const [emailsSent, setEmailsSent] = useState(false);
   const [emailCount, setEmailCount] = useState<number | null>(null);
+  // Gate on the reflection email: it can only go out once the insight is on
+  // dashboards AND the admin confirms they have reviewed it live on the platform.
+  const [reviewedOnPlatform, setReviewedOnPlatform] = useState(false);
 
   // TTS playback states (using ElevenLabs)
   const [ttsLoading, setTtsLoading] = useState(false);
@@ -569,6 +572,11 @@ export default function KhutbaReflections() {
   // Send email to all users who have email notifications enabled
   const sendEmailNotifications = async () => {
     if (!savedInsightId || !studyNotes) return;
+    // Do not let the email go out until it is on dashboards and has been reviewed.
+    if (!sentToDashboards || !reviewedOnPlatform) {
+      toast.error('Send to dashboards and confirm you have reviewed it on the platform before emailing.');
+      return;
+    }
 
     setSendingEmails(true);
     try {
@@ -1196,14 +1204,34 @@ export default function KhutbaReflections() {
                     <span className="font-semibold text-gray-900">Send Reflection Email</span>
                   </div>
                   <p className="text-gray-500 text-sm mb-3">Email users who opted in for reflections</p>
+
+                  {/* Gate: email can only be sent once it is on dashboards and reviewed live */}
+                  {!emailsSent && (
+                    <label className={`flex items-start space-x-2 mb-3 text-sm ${sentToDashboards ? 'text-gray-700 cursor-pointer' : 'text-gray-400 cursor-not-allowed'}`}>
+                      <input
+                        type="checkbox"
+                        checked={reviewedOnPlatform}
+                        disabled={!sentToDashboards}
+                        onChange={(e) => setReviewedOnPlatform(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded border-gray-300 text-violet-600 focus:ring-violet-500 disabled:opacity-50"
+                      />
+                      <span>
+                        I have reviewed this reflection on the platform and it is ready to email.
+                        {!sentToDashboards && (
+                          <span className="block text-gray-400">Send it to dashboards first (Step 2), then review it live.</span>
+                        )}
+                      </span>
+                    </label>
+                  )}
+
                   <button
                     onClick={sendEmailNotifications}
-                    disabled={!savedInsightId || sendingEmails || emailsSent}
+                    disabled={!savedInsightId || !sentToDashboards || !reviewedOnPlatform || sendingEmails || emailsSent}
                     className={`w-full flex items-center justify-center space-x-2 px-4 py-3 rounded-lg font-semibold transition ${
                       emailsSent
                         ? 'bg-violet-100 text-violet-700 cursor-default'
                         : 'bg-gradient-to-r from-violet-500 to-purple-600 hover:from-violet-400 hover:to-purple-500 text-white'
-                    } disabled:opacity-50`}
+                    } disabled:opacity-50 disabled:cursor-not-allowed`}
                   >
                     {sendingEmails ? <Loader2 className="w-5 h-5 animate-spin" /> : emailsSent ? <Check className="w-5 h-5" /> : <Mail className="w-5 h-5" />}
                     <span>{emailsSent ? `Sent to ${emailCount} users!` : sendingEmails ? 'Sending...' : 'Send Reflection Email'}</span>
