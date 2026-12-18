@@ -51,6 +51,12 @@ import ProtectedRoute from './components/ProtectedRoute';
 
 // Lazy loaded pages - heavy components loaded on demand
 const ChooseCourse = lazy(() => import('./pages/ChooseCourse'));
+// Public legal pages
+const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
+const TermsOfService = lazy(() => import('./pages/TermsOfService'));
+const RefundPolicy = lazy(() => import('./pages/RefundPolicy'));
+const Safeguarding = lazy(() => import('./pages/Safeguarding'));
+const Contact = lazy(() => import('./pages/Contact'));
 const SubjectSelection = lazy(() => import('./pages/SubjectSelection'));
 const CourseQuranExplanation = lazy(() => import('./pages/CourseQuranExplanation'));
 const CourseArabic = lazy(() => import('./pages/CourseArabic'));
@@ -232,6 +238,12 @@ function App() {
         <Route path="/verify-email" element={<VerifyEmail />} />
         <Route path="/auth/callback" element={<AuthCallback />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        {/* Public legal pages (launch blocker 0.4) */}
+        <Route path="/privacy" element={<PrivacyPolicy />} />
+        <Route path="/terms" element={<TermsOfService />} />
+        <Route path="/refunds" element={<RefundPolicy />} />
+        <Route path="/safeguarding" element={<Safeguarding />} />
+        <Route path="/contact" element={<Contact />} />
         <Route path="/explore" element={<ExplorePage />} />
         <Route path="/new-muslim" element={<UnshakableFoundations />} />
         <Route path="/new-muslim-landing" element={<NewMuslimLanding />} />
