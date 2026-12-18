@@ -985,25 +985,35 @@ Generate the study notes following the exact format specified in the system prom
 
     console.log(`Course insight saved successfully: ${savedInsight.id}`);
 
-    // Auto-notify enrolled students (fire and forget) — unless suppressed for review.
+    // Auto-notify enrolled students — unless suppressed for review.
+    // MUST be awaited: this runs inside runStudyNotesGeneration(), which is wrapped in
+    // EdgeRuntime.waitUntil below. A fire-and-forget fetch here gets killed on isolate
+    // teardown the moment this function resolves, so the "notes ready" email intermittently
+    // never fired (Sessions 40/41/44/45, and again Session 50 on 16 Dec which the watchdog
+    // had to recover). Awaiting keeps the isolate alive until notify actually completes.
+    // Its own try/catch so a notify failure can NEVER bubble to the waitUntil .catch and
+    // flip the session back to transcript_added — the notes are already published.
     if (skip_notify) {
       console.log(`skip_notify set — notes saved but NO student notification sent (insight ${savedInsight.id}, notify_suppressed=true).`);
     } else {
-      fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/notify-course-insights`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
-        },
-        body: JSON.stringify({ course_insight_id: savedInsight.id }),
-      }).then(async (r) => {
+      try {
+        const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/notify-course-insights`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")}`,
+          },
+          body: JSON.stringify({ course_insight_id: savedInsight.id }),
+        });
         if (r.ok) {
           const data = await r.json();
           console.log(`Auto-notified students: ${data.email_count || 0} emails sent`);
         } else {
           console.error("Auto-notify failed:", await r.text());
         }
-      }).catch(e => console.error("Auto-notify error:", e));
+      } catch (e) {
+        console.error("Auto-notify error:", e);
+      }
     }
 
       console.log(`Study notes background job complete for session ${course_session_id}: insight ${savedInsight.id}`);
