@@ -26,7 +26,6 @@ import {
   GameTypeCard,
   GamificationCard,
   CTABanner,
-  TeacherPreviewCard,
 } from '../components/features';
 import TalbiyahLogo from '../components/TalbiyahLogo';
 
@@ -110,7 +109,6 @@ export default function Features() {
               <Link to="/" className="text-gray-600 dark:text-gray-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition">Home</Link>
               <span className="text-emerald-600 dark:text-emerald-400 font-semibold">Features</span>
               <Link to="/explore" className="text-gray-600 dark:text-gray-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition">Exploring Islam</Link>
-              <Link to="/teachers" className="text-gray-600 dark:text-gray-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition">Teachers</Link>
             </div>
 
             <div className="hidden md:flex items-center space-x-4">
@@ -142,7 +140,6 @@ export default function Features() {
               <Link to="/" className="block text-gray-600 dark:text-gray-300">Home</Link>
               <span className="block text-emerald-600 dark:text-emerald-400 font-semibold">Features</span>
               <Link to="/explore" className="block text-gray-600 dark:text-gray-300">Exploring Islam</Link>
-              <Link to="/teachers" className="block text-gray-600 dark:text-gray-300">Teachers</Link>
               <Link to="/signup" className="block text-gray-600 dark:text-gray-300">Sign In</Link>
               <Link
                 to="/signup"
@@ -257,17 +254,7 @@ export default function Features() {
               </div>
             </div>
 
-            {/* Social Proof */}
-            <div className="mt-12 flex flex-col items-center">
-              <div className="flex items-center space-x-1 mb-2">
-                {[1,2,3,4,5].map(i => (
-                  <Star key={i} className="w-5 h-5 text-yellow-400 fill-yellow-400" />
-                ))}
-              </div>
-              <p className="text-gray-600 dark:text-gray-400 text-sm">
-                Trusted by <strong className="text-gray-900 dark:text-white">2,500+</strong> learners worldwide
-              </p>
-            </div>
+            {/* Social proof removed — fabricated learner count (launch blocker 0.3). */}
           </div>
         </section>
 
@@ -374,17 +361,7 @@ export default function Features() {
                     </div>
                     <Eye className="w-12 h-12 text-teal-200" />
                   </div>
-                  {/* Course Stats */}
-                  <div className="flex items-center space-x-4 mt-4 text-sm text-teal-100">
-                    <span className="flex items-center">
-                      <Users className="w-4 h-4 mr-1" />
-                      2,341 enrolled
-                    </span>
-                    <span className="flex items-center">
-                      <Star className="w-4 h-4 mr-1 text-yellow-300" />
-                      4.9 (127)
-                    </span>
-                  </div>
+                  {/* Course stats removed — fabricated enrolment count & rating (launch blocker 0.3). */}
                 </div>
                 <div className="p-6">
                   <p className="text-gray-600 dark:text-gray-400 mb-4">
@@ -396,13 +373,7 @@ export default function Features() {
                     <EpisodeCard number={3} title="Chain of Custody" description="Historical sources" />
                     <EpisodeCard number={4} title="Probability" description="Weighing evidence" />
                   </div>
-                  {/* Testimonial */}
-                  <div className="bg-teal-50 dark:bg-teal-900/20 rounded-xl p-3 mb-4">
-                    <p className="text-sm text-gray-700 dark:text-gray-300 italic">
-                      "Finally understood why Islam makes sense logically. Changed my perspective."
-                    </p>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">— Sarah M.</p>
-                  </div>
+                  {/* Testimonial removed — invented (launch blocker 0.3). */}
                   <Link
                     to="/explore"
                     className="inline-flex items-center space-x-2 text-teal-600 dark:text-teal-400 font-medium hover:text-teal-700"
@@ -857,47 +828,7 @@ export default function Features() {
               </div>
             </div>
 
-            {/* Teacher Preview Carousel */}
-            <div className="mt-12">
-              <h4 className="font-semibold text-gray-900 dark:text-white text-center mb-6">Meet Your Teachers</h4>
-              <div className="flex space-x-4 overflow-x-auto pb-4 scrollbar-hide">
-                <TeacherPreviewCard
-                  initials="UA"
-                  name="Ustadh Ahmed"
-                  specialty="Quran & Tajweed"
-                  rating={4.9}
-                  lessons={340}
-                  tier="Elite"
-                />
-                <TeacherPreviewCard
-                  initials="UF"
-                  name="Ustadha Fatima"
-                  specialty="Arabic Language"
-                  rating={4.8}
-                  lessons={220}
-                  tier="Standard"
-                />
-                <TeacherPreviewCard
-                  initials="UY"
-                  name="Ustadh Yusuf"
-                  specialty="Islamic Studies"
-                  rating={4.9}
-                  lessons={185}
-                  tier="Elite"
-                />
-                <TeacherPreviewCard
-                  initials="UA"
-                  name="Ustadha Aisha"
-                  specialty="Kids Quran"
-                  rating={5.0}
-                  lessons={412}
-                  tier="Elite"
-                />
-              </div>
-              <p className="text-center text-sm text-gray-500 dark:text-gray-400 mt-2">
-                Scroll to see more teachers • 50+ qualified educators available
-              </p>
-            </div>
+            {/* Teacher preview carousel removed — invented teachers with fabricated ratings/lesson counts (launch blocker 0.3). Reinstate with real teacher data from the DB. */}
 
             {/* Pricing Explanation */}
             <div className="mt-8 bg-gray-50 dark:bg-gray-800/50 rounded-xl p-4 max-w-md mx-auto">
@@ -910,27 +841,7 @@ export default function Features() {
               </p>
             </div>
 
-            {/* Lesson Testimonial */}
-            <div className="mt-8 bg-emerald-50 dark:bg-emerald-900/20 rounded-2xl p-6 border border-emerald-200 dark:border-emerald-800">
-              <div className="flex items-start space-x-4">
-                <div className="w-12 h-12 bg-emerald-200 dark:bg-emerald-800 rounded-full flex items-center justify-center flex-shrink-0">
-                  <span className="text-lg font-semibold text-emerald-700 dark:text-emerald-300">AK</span>
-                </div>
-                <div>
-                  <div className="flex items-center space-x-1 mb-1">
-                    {[1,2,3,4,5].map(i => (
-                      <Star key={i} className="w-4 h-4 text-yellow-400 fill-yellow-400" />
-                    ))}
-                  </div>
-                  <p className="text-gray-700 dark:text-gray-300 italic">
-                    "My son's Quran recitation has improved dramatically. The teacher is patient and the AI notes help us practice between lessons."
-                  </p>
-                  <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">
-                    <strong>Amina K.</strong> — Parent, 6 months of lessons
-                  </p>
-                </div>
-              </div>
-            </div>
+            {/* Lesson testimonial removed — invented (launch blocker 0.3). */}
 
             {/* Guarantee */}
             <div className="mt-8 flex items-center justify-center space-x-2 text-emerald-600 dark:text-emerald-400">
@@ -1079,11 +990,7 @@ export default function Features() {
               </div>
             </div>
 
-            {/* Testimonial */}
-            <blockquote className="mt-8 max-w-2xl mx-auto border-l-4 border-blue-500 pl-4 italic text-gray-600 dark:text-gray-400">
-              "I've tried 5 Quran apps. Talbiyah is the only one that tracks understanding AND memorization separately. Game changer."
-              <footer className="text-sm text-gray-500 dark:text-gray-500 mt-2 not-italic">— Omar K., memorized 3 juz in 6 months</footer>
-            </blockquote>
+            {/* Testimonial removed — invented (launch blocker 0.3). */}
           </div>
         </section>
 
@@ -1112,8 +1019,7 @@ export default function Features() {
             <div className="mt-12 bg-indigo-50 dark:bg-indigo-900/20 rounded-2xl p-6 border border-indigo-200 dark:border-indigo-800 max-w-3xl mx-auto">
               <h4 className="font-semibold text-indigo-900 dark:text-indigo-100 mb-2">Why Al-Arabi Bayna Yadayk?</h4>
               <p className="text-sm text-indigo-700 dark:text-indigo-300 mb-4">
-                The world's most trusted Arabic curriculum, used by 500+ Islamic universities worldwide.
-                Designed specifically for non-native speakers learning Quranic and conversational Arabic.
+                A widely used Arabic curriculum, designed specifically for non-native speakers learning Quranic and conversational Arabic.
               </p>
               {/* Level System */}
               <div className="flex flex-wrap items-center gap-2 mb-4">
@@ -1188,22 +1094,7 @@ export default function Features() {
               </div>
             </div>
 
-            {/* Parent Testimonial */}
-            <div className="mt-8 bg-white dark:bg-gray-800 rounded-xl p-6 shadow-lg border border-rose-100 dark:border-rose-900">
-              <div className="flex items-start space-x-4">
-                <div className="w-10 h-10 bg-rose-200 dark:bg-rose-800 rounded-full flex items-center justify-center flex-shrink-0">
-                  <span className="text-sm font-semibold text-rose-700 dark:text-rose-300">FH</span>
-                </div>
-                <div>
-                  <p className="text-gray-700 dark:text-gray-300 italic">
-                    "I can finally see exactly what my kids are learning. The progress reports are amazing — I know exactly which surahs they're working on."
-                  </p>
-                  <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">
-                    <strong>Fatima H.</strong> — Parent of 3
-                  </p>
-                </div>
-              </div>
-            </div>
+            {/* Parent testimonial removed — invented (launch blocker 0.3). */}
           </div>
         </section>
 
@@ -1242,26 +1133,10 @@ export default function Features() {
                     <p className="text-sm text-gray-600 dark:text-gray-400">per lesson (Elite)</p>
                   </div>
                 </div>
-                <p className="text-xs text-gray-500 dark:text-gray-400 mt-4">
-                  Top teachers earn £2,000+/month teaching 20 lessons/week
-                </p>
+                {/* Removed fabricated "£2,000+/month" earnings claim (launch blocker 0.3). */}
               </div>
 
-              {/* Teacher Testimonial */}
-              <div className="bg-white dark:bg-gray-800 rounded-2xl p-6 border border-slate-200 dark:border-slate-700">
-                <p className="text-gray-700 dark:text-gray-300 italic">
-                  "I left my 9-5 to teach full-time on Talbiyah. Better schedule, better students, and I'm teaching something meaningful."
-                </p>
-                <div className="flex items-center space-x-3 mt-4">
-                  <div className="w-10 h-10 bg-slate-200 dark:bg-slate-700 rounded-full flex items-center justify-center">
-                    <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">UI</span>
-                  </div>
-                  <div>
-                    <p className="font-medium text-gray-900 dark:text-white text-sm">Ustadh Ibrahim</p>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">400+ lessons taught</p>
-                  </div>
-                </div>
-              </div>
+              {/* Teacher testimonial removed — invented (launch blocker 0.3). */}
             </div>
 
             <div className="mt-10 text-center">
@@ -1282,17 +1157,7 @@ export default function Features() {
         {/* Final CTA Section */}
         <section className="py-20 px-4 sm:px-6 lg:px-8 bg-gradient-to-br from-emerald-600 to-teal-700">
           <div className="max-w-4xl mx-auto text-center text-white">
-            {/* Social Proof */}
-            <div className="mb-8">
-              <div className="flex items-center justify-center space-x-1 mb-2">
-                {[1,2,3,4,5].map(i => (
-                  <Star key={i} className="w-6 h-6 text-yellow-400 fill-yellow-400" />
-                ))}
-              </div>
-              <p className="text-emerald-100">
-                Rated <strong className="text-white">4.9/5</strong> by 500+ learners
-              </p>
-            </div>
+            {/* Social proof removed — fabricated rating/learner count (launch blocker 0.3). */}
 
             <div className="mb-6">
               <span className="inline-flex items-center px-4 py-2 bg-white/20 rounded-full text-sm font-medium">
@@ -1363,7 +1228,6 @@ export default function Features() {
             <ul className="space-y-2 text-sm">
               <li><Link to="/explore" className="hover:text-emerald-400 transition">Exploring Islam</Link></li>
               <li><Link to="/new-muslim" className="hover:text-emerald-400 transition">Foundations</Link></li>
-              <li><Link to="/teachers" className="hover:text-emerald-400 transition">Find Teachers</Link></li>
             </ul>
           </div>
           <div>
