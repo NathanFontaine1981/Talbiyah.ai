@@ -279,20 +279,6 @@ export default function Home() {
               </button>
             </div>
             <p className="text-sm text-gray-500 mt-4">No credit card required</p>
-
-            {/* Social Proof */}
-            <div className="flex items-center space-x-4 mt-8">
-              <div className="flex -space-x-2">
-                <div className="w-8 h-8 rounded-full bg-emerald-400 border-2 border-gray-900 flex items-center justify-center text-xs font-semibold text-gray-900">AK</div>
-                <div className="w-8 h-8 rounded-full bg-amber-400 border-2 border-gray-900 flex items-center justify-center text-xs font-semibold text-gray-900">SM</div>
-                <div className="w-8 h-8 rounded-full bg-blue-400 border-2 border-gray-900 flex items-center justify-center text-xs font-semibold text-gray-900">FR</div>
-                <div className="w-8 h-8 rounded-full bg-pink-400 border-2 border-gray-900 flex items-center justify-center text-xs font-semibold text-gray-900">YH</div>
-                <div className="w-8 h-8 rounded-full bg-purple-400 border-2 border-gray-900 flex items-center justify-center text-xs font-semibold text-gray-900">+</div>
-              </div>
-              <p className="text-gray-300 text-sm">
-                <strong className="text-white">2,500+</strong> students learning with us
-              </p>
-            </div>
           </div>
         </div>
 
@@ -649,114 +635,9 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Stats Bar */}
-      <section className="py-12 px-4 sm:px-6 bg-gray-900">
-        <div className="max-w-5xl mx-auto">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8">
-            <div className="text-center">
-              <p className="text-3xl sm:text-4xl font-bold text-emerald-400">2,500+</p>
-              <p className="text-gray-400 text-sm mt-1">Active Students</p>
-            </div>
-            <div className="text-center">
-              <p className="text-3xl sm:text-4xl font-bold text-emerald-400">50+</p>
-              <p className="text-gray-400 text-sm mt-1">Verified Teachers</p>
-            </div>
-            <div className="text-center">
-              <p className="text-3xl sm:text-4xl font-bold text-emerald-400">10,000+</p>
-              <p className="text-gray-400 text-sm mt-1">Lessons Completed</p>
-            </div>
-            <div className="text-center">
-              <p className="text-3xl sm:text-4xl font-bold text-emerald-400">4.9</p>
-              <p className="text-gray-400 text-sm mt-1">Average Rating</p>
-            </div>
-          </div>
-        </div>
-      </section>
+      {/* Stats Bar — removed fabricated metrics (launch blocker 0.3). Reinstate only with real DB-driven numbers. */}
 
-      {/* Testimonials Section */}
-      <section className="py-20 sm:py-32 px-4 sm:px-6 bg-gray-50">
-        <div className="max-w-6xl mx-auto">
-          <div className="text-center mb-16">
-            <h2 className="text-4xl sm:text-5xl font-serif font-normal text-gray-900 mb-4">
-              What Our Students
-            </h2>
-            <p className="text-4xl sm:text-5xl font-serif italic text-emerald-500">
-              Are Saying
-            </p>
-          </div>
-
-          <div className="grid md:grid-cols-3 gap-6">
-            {/* Testimonial 1 */}
-            <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
-              <div className="flex items-center space-x-1 mb-4">
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <svg key={star} className="w-5 h-5 text-yellow-400 fill-yellow-400" viewBox="0 0 20 20">
-                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                  </svg>
-                ))}
-              </div>
-              <p className="text-gray-600 mb-4 leading-relaxed">
-                "Finally found a platform that tracks my actual progress. The AI study notes after each lesson are incredible — it's like having a personal assistant."
-              </p>
-              <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 font-semibold">
-                  AK
-                </div>
-                <div>
-                  <p className="font-semibold text-gray-900">Ahmed K.</p>
-                  <p className="text-sm text-gray-500">Learning Quran for 6 months</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Testimonial 2 */}
-            <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
-              <div className="flex items-center space-x-1 mb-4">
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <svg key={star} className="w-5 h-5 text-yellow-400 fill-yellow-400" viewBox="0 0 20 20">
-                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                  </svg>
-                ))}
-              </div>
-              <p className="text-gray-600 mb-4 leading-relaxed">
-                "As a parent, I love seeing exactly what my children are learning. The progress reports give me peace of mind that they're on the right track."
-              </p>
-              <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center text-amber-600 font-semibold">
-                  SM
-                </div>
-                <div>
-                  <p className="font-semibold text-gray-900">Sarah M.</p>
-                  <p className="text-sm text-gray-500">Parent of 3 students</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Testimonial 3 */}
-            <div className="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm hover:shadow-md transition-shadow">
-              <div className="flex items-center space-x-1 mb-4">
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <svg key={star} className="w-5 h-5 text-yellow-400 fill-yellow-400" viewBox="0 0 20 20">
-                    <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-                  </svg>
-                ))}
-              </div>
-              <p className="text-gray-600 mb-4 leading-relaxed">
-                "The homework generated after each lesson targets exactly what I struggled with. I'm learning faster than I ever did in traditional classes."
-              </p>
-              <div className="flex items-center space-x-3">
-                <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 font-semibold">
-                  YH
-                </div>
-                <div>
-                  <p className="font-semibold text-gray-900">Yusuf H.</p>
-                  <p className="text-sm text-gray-500">Arabic language student</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      {/* Testimonials Section — removed invented testimonials (launch blocker 0.3). Reinstate only with real, permissioned quotes. */}
 
 
       {/* Pricing Section - Clean White Design */}
@@ -924,11 +805,7 @@ export default function Home() {
           </p>
           <button
             onClick={() => {
-              if (user) {
-                navigate('/teachers');
-              } else {
-                navigate('/signup');
-              }
+              navigate(user ? '/dashboard' : '/signup');
             }}
             className="group px-8 py-4 bg-emerald-500 hover:bg-emerald-400 text-white rounded-full text-lg font-semibold transition inline-flex items-center gap-2"
           >
@@ -985,7 +862,6 @@ export default function Home() {
             <div>
               <h4 className="font-semibold text-gray-900 dark:text-white mb-3">Teachers</h4>
               <ul className="space-y-2 text-sm text-gray-500 dark:text-gray-400">
-                <li><a href="/teachers" className="hover:text-emerald-500 transition">Browse Teachers</a></li>
                 <li><a href="/teachers/vetting-process" className="hover:text-emerald-500 transition">How We Vet Teachers</a></li>
                 <li><a href="/apply-to-teach" className="hover:text-emerald-500 transition">Become a Teacher</a></li>
               </ul>
@@ -1004,9 +880,11 @@ export default function Home() {
             <div>
               <h4 className="font-semibold text-gray-900 dark:text-white mb-3">Legal</h4>
               <ul className="space-y-2 text-sm text-gray-500 dark:text-gray-400">
-                <li><a href="mailto:support@talbiyah.ai" className="hover:text-emerald-500 transition">Contact</a></li>
+                <li><a href="/contact" className="hover:text-emerald-500 transition">Contact</a></li>
                 <li><a href="/privacy" className="hover:text-emerald-500 transition">Privacy Policy</a></li>
                 <li><a href="/terms" className="hover:text-emerald-500 transition">Terms of Service</a></li>
+                <li><a href="/refunds" className="hover:text-emerald-500 transition">Refund Policy</a></li>
+                <li><a href="/safeguarding" className="hover:text-emerald-500 transition">Safeguarding</a></li>
               </ul>
             </div>
           </div>
