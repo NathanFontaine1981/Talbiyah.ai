@@ -503,6 +503,20 @@ Deno.serve(async (req: Request) => {
                       const text = seg.text || seg.transcript || '';
                       return `${speaker}: ${text}`;
                     }).join('\n');
+                  } else if (Array.isArray(transcriptData.words)) {
+                    // 100ms word-level transcript {words:[{word,name,...}]}: flatten to
+                    // speaker-grouped plain text. Without this branch it falls through to
+                    // JSON.stringify below, dumping ~20x the bytes into `transcript`, and
+                    // generate-course-insights then times out on the oversized input
+                    // (root cause of session #49 study notes not rendering, 9 Dec 2026).
+                    let flat = '';
+                    let curSpeaker = '';
+                    for (const w of transcriptData.words) {
+                      const spk = w?.name || w?.speaker_name || w?.peer_name || 'Speaker';
+                      if (spk !== curSpeaker) { flat += (flat ? '\n' : '') + `${spk}:`; curSpeaker = spk; }
+                      flat += (typeof w?.word === 'string' ? w.word : '');
+                    }
+                    courseTranscriptText = flat.trim();
                   } else if (transcriptData.transcript) {
                     courseTranscriptText = transcriptData.transcript;
                   } else if (transcriptData.text) {
@@ -871,6 +885,18 @@ Deno.serve(async (req: Request) => {
                   const text = seg.text || seg.transcript || '';
                   return `${speaker}: ${text}`;
                 }).join('\n');
+              } else if (Array.isArray(transcriptData.words)) {
+                // 100ms word-level transcript {words:[{word,name,...}]}: flatten to
+                // speaker-grouped plain text (otherwise the raw JSON.stringify below
+                // bloats the transcript ~20x and insight generation times out).
+                let flat = '';
+                let curSpeaker = '';
+                for (const w of transcriptData.words) {
+                  const spk = w?.name || w?.speaker_name || w?.peer_name || 'Speaker';
+                  if (spk !== curSpeaker) { flat += (flat ? '\n' : '') + `${spk}:`; curSpeaker = spk; }
+                  flat += (typeof w?.word === 'string' ? w.word : '');
+                }
+                transcriptText = flat.trim();
               } else if (transcriptData.transcript) {
                 transcriptText = transcriptData.transcript;
               } else if (transcriptData.text) {

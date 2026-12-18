@@ -183,7 +183,10 @@ export default function BookSession() {
           )
         `)
         .eq('subject_id', subjectId)
-        .eq('teacher_profiles.status', 'approved');
+        .eq('teacher_profiles.status', 'approved')
+        // Hide teachers not accepting bookings (incl. approved-but-unsigned,
+        // whose flag is forced false by the DB gate). null = accepting.
+        .not('teacher_profiles.is_accepting_bookings', 'is', false);
 
       if (error) throw error;
 

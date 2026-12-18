@@ -343,8 +343,12 @@ export default function CourseTeacherDashboard() {
       if (error) throw error;
       if (!data?.success) throw new Error(data?.error || 'Generation failed');
 
-      toast.success(`Study notes generated in ${Math.round((data.processing_time_ms || 0) / 1000)}s`);
-      fetchData();
+      // Generation now runs in the background (edge function returns 202 immediately so
+      // it never hits the 150s gateway timeout). Notes appear once the job finishes.
+      toast.success('Study notes are generating in the background — they will appear here in 3-5 minutes. No need to keep this page open.');
+      // Refresh a couple of times so the notes surface without a manual reload.
+      setTimeout(() => fetchData(), 120000);
+      setTimeout(() => fetchData(), 300000);
     } catch (err: any) {
       toast.error('Failed to generate: ' + err.message);
     } finally {

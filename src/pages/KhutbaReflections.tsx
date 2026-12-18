@@ -519,7 +519,11 @@ export default function KhutbaReflections() {
       }
 
       setSavedInsightId(result.id);
-      toast.success('Saved to Library! Now you can notify users via dashboard or email.');
+      // Default behaviour: khutbah reflections go out to all students by email
+      // automatically on publish. Students who turned email notifications off in
+      // Account Settings are excluded (opt-out). The dashboard push stays manual.
+      toast.success('Saved to Library — emailing reflections to students…');
+      await sendEmailNotifications(result.id);
     } catch (error: any) {
       console.error('Error saving insights:', error);
       toast.error(`Error saving: ${error.message}`);
@@ -567,8 +571,9 @@ export default function KhutbaReflections() {
   };
 
   // Send email to all users who have email notifications enabled
-  const sendEmailNotifications = async () => {
-    if (!savedInsightId || !studyNotes) return;
+  const sendEmailNotifications = async (insightIdArg?: string) => {
+    const insightId = insightIdArg || savedInsightId;
+    if (!insightId || !studyNotes) return;
 
     setSendingEmails(true);
     try {
@@ -580,7 +585,7 @@ export default function KhutbaReflections() {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            insight_id: savedInsightId,
+            insight_id: insightId,
             title: studyNotes.title,
             speaker: speakerName || studyNotes.speaker,
             khutba_date: khutbaDate,
