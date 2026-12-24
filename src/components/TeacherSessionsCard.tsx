@@ -100,6 +100,13 @@ export default function TeacherSessionsCard() {
         return;
       }
 
+      // Only consider lessons that haven't ended yet. Without this, a teacher
+      // with 10+ stale past 'booked' rows (never transitioned to completed/missed)
+      // would have the limit(10) window filled entirely by old lessons, which the
+      // client-side `lessonEnd > now` filter then discards — hiding real upcoming
+      // lessons. The 6h look-back keeps any in-progress lesson in range.
+      const upcomingCutoff = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString();
+
       const { data: lessonsData, error } = await supabase
         .from('lessons')
         .select(`
@@ -123,6 +130,7 @@ export default function TeacherSessionsCard() {
         `)
         .eq('teacher_id', teacherProfile.id)
         .eq('status', 'booked')
+        .gte('scheduled_time', upcomingCutoff)
         .order('scheduled_time', { ascending: true })
         .limit(10); // Fetch more to filter client-side
 
